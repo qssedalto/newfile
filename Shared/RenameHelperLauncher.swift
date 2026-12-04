@@ -50,6 +50,15 @@ enum RenameHelperLauncher {
         }
     }
 
+    static func copyAutomaticContext(hostApp: URL, format: PathCopy.Format) {
+        launch(hostApp, ["--copy-context", String(Date().timeIntervalSince1970), String(format.rawValue)]) { error in
+            if let error {
+                NSLog("NewFile context copy launch failed: %@", error.localizedDescription)
+                DispatchQueue.main.async { NSSound.beep() }
+            }
+        }
+    }
+
     static func rename(url: URL, hostApp: URL) {
         launch(hostApp, ["--rename", url.path, String(Date().timeIntervalSince1970)])
     }

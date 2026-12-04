@@ -17,6 +17,7 @@ final class FinderSync: FIFinderSync {
     private var folderCopySnapshot: URL?
     // Separate tags avoid confusing folder and selection actions.
     private let currentFolderTag = 100
+    private let automaticCopyTag = 200
 
     override init() {
         super.init()
@@ -70,15 +71,20 @@ final class FinderSync: FIFinderSync {
             addGroupedRows(entries, to: menu)
         }
         let controller = FIFinderSyncController.default()
-        let selected = (controller.selectedItemURLs() ?? []).filter(\.isFileURL)
-        if selected.isEmpty {
-            // nil means Finder has not supplied a selection; it is not evidence
-            // that a file is selected. Never show a phantom selection action.
-            pathCopySnapshot = []
-            appendCurrentFolderRow(to: menu, knownFolder: verifiedFolder(controller.targetedURL()))
-        } else {
+        let rawSelection = controller.selectedItemURLs()
+        let selected = (rawSelection ?? []).filter(\.isFileURL)
+        if !selected.isEmpty {
             folderCopySnapshot = nil
             appendPathCopyRows(to: menu, urls: selected)
+        } else if rawSelection?.isEmpty == true, let folder = verifiedFolder(controller.targetedURL()) {
+            pathCopySnapshot = []
+            appendCurrentFolderRow(to: menu, knownFolder: folder)
+        } else {
+            // Outside managed directories Finder can hide BOTH the target
+            // and selection. Ask for actual selection only on a user click.
+            pathCopySnapshot = []
+            folderCopySnapshot = nil
+            appendAutomaticCopyRows(to: menu)
         }
         menu.addItem(NSMenuItem.separator())
         appendCustomizeRow(to: menu)
@@ -139,6 +145,42 @@ final class FinderSync: FIFinderSync {
             writeClipboard(folder.path)
         } else if let host = hostAppURL() {
             RenameHelperLauncher.copyFinderContext(hostApp: host, folderOnly: true)
+        } else { NSSound.beep() }
+    }
+
+    private func appendAutomaticCopyRows(to menu: NSMenu) {
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        let item = NSMenuItem(title: "拷贝当前地址", action: #selector(copyAutomaticContext(_:)), keyEquivalent: "")
+        item.target = self
+        item.tag = automaticCopyTag + PathCopy.Format.address.rawValue
+        item.image = Self.templateMenuSymbol("link")
+        item.toolTip = "优先拷贝所选项目；未选择项目时拷贝当前文件夹。"
+        menu.addItem(item)
+        let formats = NSMenuItem(title: "其他拷贝格式", action: nil, keyEquivalent: "")
+        formats.image = Self.templateMenuSymbol("doc.on.doc")
+        let submenu = NSMenu(title: "")
+        for format in PathCopy.Format.allCases where format != .address {
+            let row = NSMenuItem(title: format.menuTitle, action: #selector(copyAutomaticContext(_:)), keyEquivalent: "")
+            row.target = self
+            row.tag = automaticCopyTag + format.rawValue
+            submenu.addItem(row)
+        }
+        formats.submenu = submenu
+        menu.addItem(formats)
+    }
+
+    @objc private func copyAutomaticContext(_ sender: AnyObject?) {
+        guard let item = sender as? NSMenuItem,
+              let format = PathCopy.Format(rawValue: item.tag - automaticCopyTag) else { return }
+        let controller = FIFinderSyncController.default()
+        let rawSelection = controller.selectedItemURLs()
+        let selected = (rawSelection ?? []).filter(\.isFileURL)
+        if !selected.isEmpty {
+            writeClipboard(PathCopy.text(for: selected, format: format))
+        } else if rawSelection?.isEmpty == true, let folder = verifiedFolder(controller.targetedURL()) {
+            writeClipboard(PathCopy.text(for: [folder], format: format))
+        } else if let host = hostAppURL() {
+            RenameHelperLauncher.copyAutomaticContext(hostApp: host, format: format)
         } else { NSSound.beep() }
     }
 

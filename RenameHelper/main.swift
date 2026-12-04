@@ -82,14 +82,14 @@ private func showCopyError(_ message: String) {
     alert.runModal()
 }
 
-private func copyPaths(_ paths: [String]) {
+private func copyPaths(_ paths: [String], format: PathCopy.Format = .address) {
     guard !paths.isEmpty, paths.allSatisfy({ $0.hasPrefix("/") }) else {
         showCopyError("当前 Finder 位置没有可拷贝的文件系统地址。")
         return
     }
     let pasteboard = NSPasteboard.general
     pasteboard.clearContents()
-    if !pasteboard.setString(paths.joined(separator: "\n"), forType: .string) {
+    if !pasteboard.setString(PathCopy.text(for: paths.map { URL(fileURLWithPath: $0) }, format: format), forType: .string) {
         showCopyError("写入系统剪贴板失败。")
     }
 }
@@ -107,7 +107,7 @@ private func currentFolderFromAX(_ finder: NSRunningApplication) -> String? {
     return url.path
 }
 
-private func copyFinderContext(folderOnly: Bool, requestedAt: Double) {
+private func copyFinderContext(folderOnly: Bool, requestedAt: Double, automatic: Bool = false, format: PathCopy.Format = .address) {
     let age = Date().timeIntervalSince1970 - requestedAt
     guard age >= 0, age < 10 else { return }
     guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else {
@@ -122,12 +122,36 @@ private func copyFinderContext(folderOnly: Bool, requestedAt: Double) {
         showCopyError("请保持 Finder 窗口在前台，然后重新选择拷贝地址。")
         return
     }
-    if folderOnly, let path = currentFolderFromAX(finder) {
+    if folderOnly && !automatic, let path = currentFolderFromAX(finder) {
         copyPaths([path])
         return
     }
     let source: String
-    if folderOnly {
+    if automatic {
+        source = """
+        tell application id "com.apple.finder"
+            set picked to get selection
+            set paths to {}
+            if (count of picked) > 0 then
+                repeat with anItem in picked
+                    try
+                        set end of paths to URL of anItem
+                    on error
+                        set end of paths to POSIX path of (anItem as alias)
+                    end try
+                end repeat
+                return paths
+            end if
+            if (count of Finder windows) is 0 then return {}
+            set folderTarget to target of front Finder window
+            try
+                return {URL of folderTarget}
+            on error
+                return {POSIX path of (folderTarget as alias)}
+            end try
+        end tell
+        """
+    } else if folderOnly {
         source = """
         tell application id "com.apple.finder"
             if (count of Finder windows) is 0 then return {}
@@ -182,7 +206,7 @@ private func copyFinderContext(folderOnly: Bool, requestedAt: Double) {
         showCopyError("Finder 焦点已改变。请返回原窗口，再点击一次拷贝地址。")
         return
     }
-    copyPaths(paths)
+    copyPaths(paths, format: format)
 }
 
 let args = CommandLine.arguments
@@ -198,4 +222,8 @@ if args.count == 2 && args[1] == "--request-access" {
     rename(args[2], timestamp)
 } else if args.count == 3 && ["--copy-folder", "--copy-selection"].contains(args[1]), let timestamp = Double(args[2]) {
     copyFinderContext(folderOnly: args[1] == "--copy-folder", requestedAt: timestamp)
+} else if args.count == 4 && args[1] == "--copy-context",
+          let timestamp = Double(args[2]), let raw = Int(args[3]),
+          let format = PathCopy.Format(rawValue: raw) {
+    copyFinderContext(folderOnly: false, requestedAt: timestamp, automatic: true, format: format)
 }
