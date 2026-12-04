@@ -6,7 +6,7 @@ enum FinderContextProbe {
         enum Kind: String, Codable { case selection, currentFolder }
         let kind: Kind
         let paths: [String]
-        let urls: [URL] {
+        var urls: [URL] {
             paths.map { URL(fileURLWithPath: $0, isDirectory: kind == .currentFolder) }
         }
         var valid: Bool {
