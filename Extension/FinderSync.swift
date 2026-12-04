@@ -47,7 +47,11 @@ final class FinderSync: FIFinderSync {
             appendPathCopyRows(to: menu, urls: urls)
             return menu.items.isEmpty ? nil : menu
         case .toolbarItemMenu:
-            return buildToolbarMenu()
+            let start = ProcessInfo.processInfo.systemUptime
+            let result = buildToolbarMenu()
+            let duration = (ProcessInfo.processInfo.systemUptime - start) * 1000
+            log.info("Toolbar menu generated in \(duration, privacy: .public) ms")
+            return result
         case .contextualMenuForContainer:
             return buildContextMenu()
         case .contextualMenuForSidebar:
@@ -312,9 +316,19 @@ final class FinderSync: FIFinderSync {
     }
 
     private static func toolbarIcon(accessibility: String?) -> NSImage {
-        let image = NSImage(systemSymbolName: "square.and.pencil",
-                            accessibilityDescription: accessibility)
-            ?? NSImage()
+        guard let base = NSImage(systemSymbolName: "square.and.pencil",
+                                 accessibilityDescription: accessibility) else {
+            return NSImage(size: NSSize(width: 24, height: 24))
+        }
+        let configuration = NSImage.SymbolConfiguration(pointSize: 22, weight: .medium)
+        let image = (base.withSymbolConfiguration(configuration) ?? base).copy() as? NSImage ?? base
+        // Preserve the symbol's proportions while giving Finder an explicit
+        // toolbar-sized image instead of its default small SF Symbol size.
+        let longest = max(image.size.width, image.size.height)
+        if longest > 0 {
+            let scale = 24 / longest
+            image.size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
+        }
         image.isTemplate = true
         return image
     }

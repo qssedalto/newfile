@@ -5,6 +5,7 @@ TEAM="9JH3YP75ZF"
 GROUP="$TEAM.dev.newfile.NewFile"
 DEST="/Volumes/Macintosh SSD/Applications/NewFile.app"
 EXT_NAME="NewFileExtension.appex"
+EXT_ID="dev.newfile.NewFile.NewFileExtension"
 ROOT="$(cd "$(dirname "$0")" && pwd -P)"
 DERIVED="$ROOT/Build"
 PARENT="$(dirname "$DEST")"
@@ -14,6 +15,7 @@ MOVED_NEW=0
 COMMITTED=0
 PREVIOUS_RUNNING_APP=""
 STOP_STARTED=0
+EXTENSION_PAUSED=0
 
 die() { printf '错误：%s\n' "$*" >&2; exit 1; }
 cleanup() {
@@ -40,6 +42,13 @@ cleanup() {
             printf '旧版备份保留于：%s/previous.app\n' "$STAGE"
         else
             rm -rf -- "$STAGE"
+        fi
+    fi
+    if [[ "$COMMITTED" == 0 && "$EXTENSION_PAUSED" == 1 && -d "$DEST/Contents/PlugIns/$EXT_NAME" ]]; then
+        /usr/bin/pluginkit -a "$DEST/Contents/PlugIns/$EXT_NAME" >/dev/null 2>&1 || true
+        /usr/bin/pluginkit -e use -i "$EXT_ID" >/dev/null 2>&1 || printf '请在系统设置中重新启用旧版 Finder 扩展。\n' >&2
+        if [[ "${NEWFILE_RESTART_FINDER:-1}" == 1 ]]; then
+            /usr/bin/killall Finder >/dev/null 2>&1 || true
         fi
     fi
     if [[ "$COMMITTED" == 0 && "$STOP_STARTED" == 1 && -n "$PREVIOUS_RUNNING_APP" && -d "$PREVIOUS_RUNNING_APP" ]]; then
@@ -107,6 +116,11 @@ if [[ -z "$PREVIOUS_RUNNING_APP" && -d "$DEST" && -n "$CURRENT_PROCESSES" ]]; th
     PREVIOUS_RUNNING_APP="$DEST"
 fi
 STOP_STARTED=1
+# Stop Finder from repeatedly launching the extension while it is being replaced.
+if [[ -d "$DEST/Contents/PlugIns/$EXT_NAME" ]]; then
+    EXTENSION_PAUSED=1
+    /usr/bin/pluginkit -e ignore -i "$EXT_ID" || die "无法暂停 NewFile Finder 扩展。"
+fi
 stop_newfile || die "NewFile 或 Finder 扩展仍在运行，请关闭后重试。"
 printf '旧版进程已退出。\n'
 
@@ -152,6 +166,7 @@ stop_newfile || die "检测到旧版仍在运行，未替换应用程序。"
 
 printf '\n===== 同步到外置 SSD =====\n'
 if [[ -e "$DEST" ]]; then
+    /usr/bin/pluginkit -r "$DEST/Contents/PlugIns/$EXT_NAME" >/dev/null 2>&1 || true
     mv "$DEST" "$STAGE/previous.app"
     MOVED_OLD=1
 fi
@@ -159,18 +174,27 @@ mv "$STAGE/NewFile.app" "$DEST"
 MOVED_NEW=1
 verify "$DEST" || die "安装后的签名验证失败。"
 printf '\n===== 注册 Finder 扩展 =====\n'
-# Remove registrations for our build and rollback copies, not their files.
-for duplicate in "$BUILT/Contents/PlugIns/$EXT_NAME" "$STAGE/previous.app/Contents/PlugIns/$EXT_NAME"; do
-    if [[ -d "$duplicate" ]]; then
+# Remove registrations for this project's build and its installer backups,
+# not their files. Leave unrelated applications and plugins untouched.
+for duplicate in "$BUILT/Contents/PlugIns/$EXT_NAME" "$PARENT"/.NewFile-install.*/previous.app/Contents/PlugIns/"$EXT_NAME"; do
+    if [[ -d "$duplicate" && ! -L "$duplicate" ]]; then
         /usr/bin/pluginkit -r "$duplicate" >/dev/null 2>&1 || true
     fi
 done
 /usr/bin/pluginkit -r "$DEST/Contents/PlugIns/$EXT_NAME" >/dev/null 2>&1 || true
 /usr/bin/pluginkit -a "$DEST/Contents/PlugIns/$EXT_NAME" || die "扩展注册失败。"
+/usr/bin/pluginkit -e use -i "$EXT_ID" || die "无法启用新版 Finder 扩展。"
 COMMITTED=1
 
 # Keep one installation's old app as a rollback copy; never delete user data.
 printf '\n安装成功：%s\n' "$DEST"
 printf 'Team ID：%s\nApp Group：%s\n' "$TEAM" "$GROUP"
 /usr/bin/open -n "$DEST" || printf '请手动打开 NewFile。\n' >&2
-printf '如 Finder 菜单未出现，请在系统设置中重新启用 NewFile 扩展。\n'
+printf '\n===== 检查扩展注册 =====\n'
+/usr/bin/pluginkit -m -A -D -vv -i "$EXT_ID" || printf '无法读取扩展注册状态。\n' >&2
+if [[ "${NEWFILE_RESTART_FINDER:-1}" == 1 ]]; then
+    printf '\n===== 刷新 Finder =====\n'
+    /usr/bin/killall Finder >/dev/null 2>&1 || true
+    /usr/bin/open -a Finder || printf '请手动打开 Finder。\n' >&2
+fi
+printf '如仍显示“正在等待…”，请关闭菜单后再打开，并检查扩展注册及日志。\n'
