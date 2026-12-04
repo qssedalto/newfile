@@ -159,6 +159,13 @@ mv "$STAGE/NewFile.app" "$DEST"
 MOVED_NEW=1
 verify "$DEST" || die "安装后的签名验证失败。"
 printf '\n===== 注册 Finder 扩展 =====\n'
+# Remove registrations for our build and rollback copies, not their files.
+for duplicate in "$BUILT/Contents/PlugIns/$EXT_NAME" "$STAGE/previous.app/Contents/PlugIns/$EXT_NAME"; do
+    if [[ -d "$duplicate" ]]; then
+        /usr/bin/pluginkit -r "$duplicate" >/dev/null 2>&1 || true
+    fi
+done
+/usr/bin/pluginkit -r "$DEST/Contents/PlugIns/$EXT_NAME" >/dev/null 2>&1 || true
 /usr/bin/pluginkit -a "$DEST/Contents/PlugIns/$EXT_NAME" || die "扩展注册失败。"
 COMMITTED=1
 

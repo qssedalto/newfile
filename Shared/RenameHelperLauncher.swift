@@ -41,6 +41,12 @@ enum RenameHelperLauncher {
         }
     }
 
+    static func copyFinderContext(hostApp: URL, folderOnly: Bool) {
+        launch(hostApp, [folderOnly ? "--copy-folder" : "--copy-selection"]) { error in
+            if error != nil { DispatchQueue.main.async { NSSound.beep() } }
+        }
+    }
+
     static func rename(url: URL, hostApp: URL) {
         launch(hostApp, ["--rename", url.path, String(Date().timeIntervalSince1970)])
     }

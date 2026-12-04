@@ -69,6 +69,62 @@ private func rename(_ path: String, _ timestamp: Double) {
         Thread.sleep(forTimeInterval: 0.06)
     }
 }
+// Finder Sync can return nil outside its managed locations. Only query Finder
+// when the user explicitly clicks a copy command, never from a menu refresh.
+// The Apple event is subject to the normal macOS Automation consent dialog.
+private func copyFinderContext(folderOnly: Bool) {
+    guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" else {
+        NSSound.beep()
+        return
+    }
+    let source: String
+    if folderOnly {
+        source = """
+        tell application id "com.apple.finder"
+            if (count of Finder windows) is 0 then
+                return {}
+            end if
+            return {POSIX path of ((target of front Finder window) as alias)}
+        end tell
+        """
+    } else {
+        source = """
+        tell application id "com.apple.finder"
+            set paths to {}
+            repeat with anItem in (get selection)
+                set end of paths to POSIX path of (anItem as alias)
+            end repeat
+            return paths
+        end tell
+        """
+    }
+    var error: NSDictionary?
+    guard let script = NSAppleScript(source: source),
+          let result = script.executeAndReturnError(&error) as NSAppleEventDescriptor?,
+          error == nil else {
+        let alert = NSAlert()
+        alert.messageText = "无法获取 Finder 地址"
+        alert.informativeText = "请在系统设置 → 隐私与安全性 → 自动化中允许 NewFile Rename Helper 控制 Finder，并确认当前窗口是实际文件夹。\n" + (error?[NSAppleScript.errorMessage] as? String ?? "")
+        alert.addButton(withTitle: "好")
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        alert.runModal()
+        return
+    }
+    guard result.numberOfItems > 0 else {
+        NSSound.beep()
+        return
+    }
+    let paths = (1...result.numberOfItems).compactMap { result.atIndex($0)?.stringValue }
+    guard paths.count == result.numberOfItems, paths.allSatisfy({ $0.hasPrefix("/") }),
+          NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" else {
+        NSSound.beep()
+        return
+    }
+    let pasteboard = NSPasteboard.general
+    pasteboard.clearContents()
+    if !pasteboard.setString(paths.joined(separator: "\n"), forType: .string) { NSSound.beep() }
+}
+
 let args = CommandLine.arguments
 if args.count == 2 && args[1] == "--request-access" {
     let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
@@ -80,4 +136,6 @@ if args.count == 2 && args[1] == "--request-access" {
     }
 } else if args.count == 4 && args[1] == "--rename", let timestamp = Double(args[3]) {
     rename(args[2], timestamp)
+} else if args.count == 2 && ["--copy-folder", "--copy-selection"].contains(args[1]) {
+    copyFinderContext(folderOnly: args[1] == "--copy-folder")
 }

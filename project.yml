@@ -15,8 +15,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "0.3.2"
-    CURRENT_PROJECT_VERSION: "11"
+    MARKETING_VERSION: "0.3.3"
+    CURRENT_PROJECT_VERSION: "12"
     DEVELOPMENT_TEAM: 9JH3YP75ZF
     ENABLE_HARDENED_RUNTIME: YES
   configs:
@@ -106,9 +106,15 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSUIElement: true
         NSAccessibilityDescription: "创建文件后在 Finder 中进入重命名状态。"
+        NSAppleEventsUsageDescription: "当你选择拷贝地址且 Finder 扩展无法读取当前位置时，查询 Finder 的当前文件夹或选中项目。"
+    entitlements:
+      path: RenameHelper/NewFileRenameHelper.entitlements
+      properties:
+        com.apple.security.automation.apple-events: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.newfile.NewFile.RenameHelper
+        CODE_SIGN_ENTITLEMENTS: RenameHelper/NewFileRenameHelper.entitlements
         ENABLE_APP_SANDBOX: NO
         ENABLE_HARDENED_RUNTIME: YES
 

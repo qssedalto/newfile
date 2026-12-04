@@ -14,6 +14,10 @@ final class FinderSync: FIFinderSync {
     // so the action handler looks the entry up by tag instead.
     private var menuEntrySnapshot: [FileTypeEntry] = []
     private var pathCopySnapshot: [URL] = []
+    private var folderCopySnapshot: URL?
+    // Separate tags avoid confusing folder and selection actions.
+    private let currentFolderTag = 100
+    private let selectedFallbackTag = 101
 
     override init() {
         super.init()
@@ -37,8 +41,10 @@ final class FinderSync: FIFinderSync {
         switch menu {
         case .contextualMenuForItems:
             let menu = NSMenu(title: "")
-            pathCopySnapshot = FIFinderSyncController.default().selectedItemURLs() ?? []
-            appendPathCopyRows(to: menu, urls: pathCopySnapshot)
+            let controller = FIFinderSyncController.default()
+            let selected = controller.selectedItemURLs() ?? []
+            let urls = selected.isEmpty ? (controller.targetedURL().map { [$0] } ?? []) : selected
+            appendPathCopyRows(to: menu, urls: urls)
             return menu.items.isEmpty ? nil : menu
         case .toolbarItemMenu:
             return buildToolbarMenu()
@@ -66,8 +72,11 @@ final class FinderSync: FIFinderSync {
         }
         let controller = FIFinderSyncController.default()
         let selected = controller.selectedItemURLs() ?? []
-        let urls = selected.isEmpty ? (controller.targetedURL().map { [$0] } ?? []) : selected
-        appendPathCopyRows(to: menu, urls: urls)
+        let target = controller.targetedURL()
+        appendPathCopyRows(to: menu, urls: selected, showUnknownSelection: selected.isEmpty && target == nil)
+        // With a selection the target can be the selected item, not the window.
+        // Resolve the current Finder folder at click time in that case.
+        appendCurrentFolderRow(to: menu, knownFolder: selected.isEmpty ? verifiedFolder(target) : nil)
         menu.addItem(NSMenuItem.separator())
         appendCustomizeRow(to: menu)
         return menu
@@ -89,14 +98,49 @@ final class FinderSync: FIFinderSync {
         } else {
             addGroupedRows(entries, to: menu)
         }
-        let urls = FIFinderSyncController.default().targetedURL().map { [$0] } ?? []
-        appendPathCopyRows(to: menu, urls: urls)
+        let folder = verifiedFolder(FIFinderSyncController.default().targetedURL())
+        appendCurrentFolderRow(to: menu, knownFolder: folder)
         return menu
     }
 
-    private func appendPathCopyRows(to menu: NSMenu, urls: [URL]) {
+    private func verifiedFolder(_ url: URL?) -> URL? {
+        guard let url, url.isFileURL,
+              let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
+              values.isDirectory == true, values.isPackage != true else { return nil }
+        return url
+    }
+
+    private func appendCurrentFolderRow(to menu: NSMenu, knownFolder: URL?) {
+        folderCopySnapshot = knownFolder
+        if !menu.items.isEmpty && menu.items.last?.isSeparatorItem != true { menu.addItem(.separator()) }
+        let item = NSMenuItem(title: "拷贝当前文件夹地址", action: #selector(copyCurrentFolder(_:)), keyEquivalent: "")
+        item.target = self
+        item.tag = currentFolderTag
+        item.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
+        menu.addItem(item)
+    }
+
+    @objc private func copyCurrentFolder(_ sender: AnyObject?) {
+        if let folder = folderCopySnapshot {
+            writeClipboard(folder.path)
+        } else if let host = hostAppURL() {
+            RenameHelperLauncher.copyFinderContext(hostApp: host, folderOnly: true)
+        } else { NSSound.beep() }
+    }
+
+    private func appendPathCopyRows(to menu: NSMenu, urls: [URL], showUnknownSelection: Bool = false) {
         pathCopySnapshot = urls.filter(\.isFileURL)
-        guard !pathCopySnapshot.isEmpty else { return }
+        if pathCopySnapshot.isEmpty {
+            if showUnknownSelection {
+                if !menu.items.isEmpty { menu.addItem(.separator()) }
+                let item = NSMenuItem(title: "拷贝所选项目地址", action: #selector(copyPath(_:)), keyEquivalent: "")
+                item.target = self
+                item.tag = selectedFallbackTag
+                item.image = NSImage(systemSymbolName: "link", accessibilityDescription: nil)
+                menu.addItem(item)
+            }
+            return
+        }
         if !menu.items.isEmpty { menu.addItem(.separator()) }
 
         let title = PathCopy.title(for: pathCopySnapshot.map { typeName(for: $0) })
@@ -135,10 +179,22 @@ final class FinderSync: FIFinderSync {
     }
 
     @objc private func copyPath(_ sender: AnyObject?) {
-        guard let item = sender as? NSMenuItem,
-              let format = PathCopy.Format(rawValue: item.tag),
+        guard let item = sender as? NSMenuItem else { return }
+        if item.tag == selectedFallbackTag {
+            let selected = FIFinderSyncController.default().selectedItemURLs() ?? []
+            if !selected.isEmpty {
+                writeClipboard(PathCopy.text(for: selected, format: .address))
+            } else if let host = hostAppURL() {
+                RenameHelperLauncher.copyFinderContext(hostApp: host, folderOnly: false)
+            } else { NSSound.beep() }
+            return
+        }
+        guard let format = PathCopy.Format(rawValue: item.tag),
               !pathCopySnapshot.isEmpty else { return }
-        let value = PathCopy.text(for: pathCopySnapshot, format: format)
+        writeClipboard(PathCopy.text(for: pathCopySnapshot, format: format))
+    }
+
+    private func writeClipboard(_ value: String) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         if !pasteboard.setString(value, forType: .string) { NSSound.beep() }
