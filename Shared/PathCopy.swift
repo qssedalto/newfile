@@ -18,13 +18,23 @@ enum PathCopy {
         "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
-    static func text(for urls: [URL], format: Format) -> String {
+    // A current window folder is already the containing directory. A
+    // selected folder, however, is an item and its containing folder is its parent.
+    enum Context {
+        case selection, currentFolder
+    }
+
+    static func text(for urls: [URL], format: Format, context: Context = .selection) -> String {
         let values = urls.map { url -> String in
             switch format {
             case .address: return url.path
             case .shell: return shellQuoted(url.path)
             case .fileURL: return url.absoluteString
-            case .parent: return url.deletingLastPathComponent().path
+            case .parent:
+                switch context {
+                case .selection: return url.deletingLastPathComponent().path
+                case .currentFolder: return url.path
+                }
             case .name: return url.lastPathComponent
             }
         }

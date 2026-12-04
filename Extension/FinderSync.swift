@@ -178,7 +178,7 @@ final class FinderSync: FIFinderSync {
         if !selected.isEmpty {
             writeClipboard(PathCopy.text(for: selected, format: format))
         } else if rawSelection?.isEmpty == true, let folder = verifiedFolder(controller.targetedURL()) {
-            writeClipboard(PathCopy.text(for: [folder], format: format))
+            writeClipboard(PathCopy.text(for: [folder], format: format, context: .currentFolder))
         } else if let host = hostAppURL() {
             RenameHelperLauncher.copyAutomaticContext(hostApp: host, format: format)
         } else { NSSound.beep() }
