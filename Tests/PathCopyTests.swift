@@ -30,6 +30,20 @@ final class PathCopyTests: XCTestCase {
         }
     }
 
+    func testIconAndClippingNames() {
+        XCTAssertEqual(PathCopy.knownType(filename: "word.icns", extension: "icns"), "Apple 图标文件")
+        XCTAssertEqual(PathCopy.knownType(filename: "icon.ico", extension: "ico"), "Windows 图标文件")
+        XCTAssertEqual(PathCopy.knownType(filename: "test.textClipping", extension: "textClipping"), "文本剪辑")
+        XCTAssertEqual(PathCopy.knownType(filename: "test.exe", extension: "exe"), "Windows 可执行文件")
+    }
+
+    func testProbeResponseValidation() {
+        XCTAssertTrue(FinderContextProbe.Response(kind: .selection, paths: ["/tmp/a.icns"]).valid)
+        XCTAssertFalse(FinderContextProbe.Response(kind: .selection, paths: []).valid)
+        XCTAssertFalse(FinderContextProbe.Response(kind: .currentFolder, paths: ["/tmp/a", "/tmp/b"]).valid)
+        XCTAssertFalse(FinderContextProbe.Response(kind: .selection, paths: ["relative"]).valid)
+    }
+
     func testKnownType() {
         XCTAssertEqual(PathCopy.knownType(filename: "test.R", extension: "R"), "R 脚本")
         XCTAssertEqual(PathCopy.knownType(filename: ".env.local", extension: "local"), "环境变量文件")

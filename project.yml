@@ -15,8 +15,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "0.3.9"
-    CURRENT_PROJECT_VERSION: "18"
+    MARKETING_VERSION: "0.4.0"
+    CURRENT_PROJECT_VERSION: "19"
     DEVELOPMENT_TEAM: 9JH3YP75ZF
     ENABLE_HARDENED_RUNTIME: YES
   configs:
@@ -98,20 +98,24 @@ targets:
     sources:
       - path: RenameHelper
       - path: Shared/PathCopy.swift
+      - path: Shared/FinderContextProbe.swift
     info:
       path: RenameHelper/Info.plist
       properties:
+        NewFileAppGroup: $(DEVELOPMENT_TEAM).dev.newfile.NewFile
         CFBundleName: NewFileRenameHelper
         CFBundleDisplayName: NewFile Rename Helper
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSUIElement: true
         NSAccessibilityDescription: "创建文件后在 Finder 中进入重命名状态。"
-        NSAppleEventsUsageDescription: "当你选择拷贝地址且 Finder 扩展无法读取当前位置时，查询 Finder 的当前文件夹或选中项目。"
+        NSAppleEventsUsageDescription: "当你打开拷贝地址菜单或选择拷贝地址时，查询 Finder 当前文件夹或选中项目。"
     entitlements:
       path: RenameHelper/NewFileRenameHelper.entitlements
       properties:
         com.apple.security.automation.apple-events: true
+        com.apple.security.application-groups:
+          - $(DEVELOPMENT_TEAM).dev.newfile.NewFile
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.newfile.NewFile.RenameHelper

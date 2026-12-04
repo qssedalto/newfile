@@ -50,6 +50,31 @@ enum RenameHelperLauncher {
         }
     }
 
+    // Use a fresh token per menu request. Bound the synchronous wait; if Finder
+    // cannot answer during menu construction, the click-time fallback remains.
+    static func probeContext(hostApp: URL) -> FinderContextProbe.Response? {
+        let token = UUID().uuidString
+        guard let directory = FinderContextProbe.directory(for: token) else { return nil }
+        let fm = FileManager.default
+        do {
+            try fm.createDirectory(at: directory, withIntermediateDirectories: false,
+                                   attributes: [.posixPermissions: 0o700])
+        } catch { return nil }
+        defer { try? fm.removeItem(at: directory) }
+        let response = FinderContextProbe.responseURL(in: directory)
+        let deadline = ProcessInfo.processInfo.systemUptime + 0.12
+        launch(hostApp, ["--probe-context", token, String(Date().timeIntervalSince1970)])
+        while ProcessInfo.processInfo.systemUptime < deadline {
+            if let data = try? Data(contentsOf: response),
+               let result = try? JSONDecoder().decode(FinderContextProbe.Response.self, from: data),
+               result.valid {
+                return result
+            }
+            Thread.sleep(forTimeInterval: 0.005)
+        }
+        return nil
+    }
+
     static func copyAutomaticContext(hostApp: URL, format: PathCopy.Format) {
         launch(hostApp, ["--copy-context", String(Date().timeIntervalSince1970), String(format.rawValue)]) { error in
             if let error {

@@ -21,7 +21,20 @@ final class FinderSync: FIFinderSync {
 
     override init() {
         super.init()
-        FIFinderSyncController.default().directoryURLs = [URL(fileURLWithPath: "/")]
+        // Explicit roots help Finder recognize user and cloud locations
+        // even when it does not treat the filesystem root as a match.
+        var roots: Set<URL> = [URL(fileURLWithPath: "/", isDirectory: true),
+                               URL(fileURLWithPath: "/Volumes", isDirectory: true)]
+        if let home = FileManager.default.homeDirectory(forUser: NSUserName()) {
+            roots.insert(home)
+            for relative in ["Desktop", "Documents", "Downloads", "Library/Mobile Documents/com~apple~CloudDocs"] {
+                roots.insert(home.appendingPathComponent(relative, isDirectory: true))
+            }
+        }
+        if let volumes = FileManager.default.mountedVolumeURLs(includingResourceValuesForKeys: nil, options: [.skipHiddenVolumes]) {
+            roots.formUnion(volumes)
+        }
+        FIFinderSyncController.default().directoryURLs = roots
         log.info("FinderSync init")
     }
 
@@ -83,9 +96,17 @@ final class FinderSync: FIFinderSync {
         } else if rawSelection?.isEmpty == true, let folder = verifiedFolder(controller.targetedURL()) {
             pathCopySnapshot = []
             appendCurrentFolderRow(to: menu, knownFolder: folder)
+        } else if let host = hostAppURL(),
+                  let context = RenameHelperLauncher.probeContext(hostApp: host) {
+            // A fresh response for this menu invocation, never a saved selection.
+            if context.kind == .selection {
+                folderCopySnapshot = nil
+                appendPathCopyRows(to: menu, urls: context.urls)
+            } else {
+                pathCopySnapshot = []
+                appendCurrentFolderRow(to: menu, knownFolder: context.urls.first)
+            }
         } else {
-            // Outside managed directories Finder can hide BOTH the target
-            // and selection. Ask for actual selection only on a user click.
             pathCopySnapshot = []
             folderCopySnapshot = nil
             appendAutomaticCopyRows(to: menu)

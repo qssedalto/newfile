@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import CoreGraphics
+import Carbon
 
 private func attr(_ node: AXUIElement, _ name: String) -> CFTypeRef? {
     var value: CFTypeRef?
@@ -227,6 +228,52 @@ private func copyFinderContext(folderOnly: Bool, requestedAt: Double, automatic:
     copyPaths(paths, format: format, context: context)
 }
 
+// Read only the live Finder context, with existing Automation authorization.
+ // No prompts, clipboard writes, or long-lived monitoring during menu creation.
+private func probeContext(token: String, requestedAt: Double) {
+    let age = Date().timeIntervalSince1970 - requestedAt
+    guard age >= 0, age < 1,
+          let directory = FinderContextProbe.directory(for: token),
+          FileManager.default.fileExists(atPath: directory.path),
+          NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" else { return }
+    let target = NSAppleEventDescriptor(bundleIdentifier: "com.apple.finder")
+    guard AEDeterminePermissionToAutomateTarget(target.aeDesc, typeWildCard, typeWildCard, false) == noErr else { return }
+    let source = """
+    with timeout of 1 second
+        tell application id "com.apple.finder"
+            set picked to get selection
+            if (count of picked) > 0 then
+                set paths to {"selection"}
+                repeat with anItem in picked
+                    set end of paths to URL of anItem
+                end repeat
+                return paths
+            end if
+            if (count of Finder windows) is 0 then return {}
+            return {"currentFolder", URL of (target of front Finder window)}
+        end tell
+    end timeout
+    """
+    var error: NSDictionary?
+    guard FileManager.default.fileExists(atPath: directory.path),
+          let script = NSAppleScript(source: source) else { return }
+    let result = script.executeAndReturnError(&error)
+    guard error == nil, result.numberOfItems >= 2,
+          let marker = result.atIndex(1)?.stringValue,
+          let kind = FinderContextProbe.Response.Kind(rawValue: marker),
+          NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder",
+          FileManager.default.fileExists(atPath: directory.path) else { return }
+    let paths = (2...result.numberOfItems).compactMap { index -> String? in
+        guard let string = result.atIndex(index)?.stringValue,
+              let url = URL(string: string), url.isFileURL else { return nil }
+        return url.path
+    }
+    let response = FinderContextProbe.Response(kind: kind, paths: paths)
+    guard paths.count == result.numberOfItems - 1, response.valid,
+          let data = try? JSONEncoder().encode(response) else { return }
+    try? data.write(to: FinderContextProbe.responseURL(in: directory), options: .atomic)
+}
+
 let args = CommandLine.arguments
 if args.count == 2 && args[1] == "--request-access" {
     let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
@@ -244,4 +291,6 @@ if args.count == 2 && args[1] == "--request-access" {
           let timestamp = Double(args[2]), let raw = Int(args[3]),
           let format = PathCopy.Format(rawValue: raw) {
     copyFinderContext(folderOnly: false, requestedAt: timestamp, automatic: true, format: format)
+} else if args.count == 4 && args[1] == "--probe-context", let timestamp = Double(args[3]) {
+    probeContext(token: args[2], requestedAt: timestamp)
 }
