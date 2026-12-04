@@ -17,7 +17,6 @@ final class FinderSync: FIFinderSync {
     private var folderCopySnapshot: URL?
     // Separate tags avoid confusing folder and selection actions.
     private let currentFolderTag = 100
-    private let selectedFallbackTag = 101
 
     override init() {
         super.init()
@@ -71,12 +70,16 @@ final class FinderSync: FIFinderSync {
             addGroupedRows(entries, to: menu)
         }
         let controller = FIFinderSyncController.default()
-        let selected = controller.selectedItemURLs() ?? []
-        let target = controller.targetedURL()
-        appendPathCopyRows(to: menu, urls: selected, showUnknownSelection: selected.isEmpty && target == nil)
-        // With a selection the target can be the selected item, not the window.
-        // Resolve the current Finder folder at click time in that case.
-        appendCurrentFolderRow(to: menu, knownFolder: selected.isEmpty ? verifiedFolder(target) : nil)
+        let selected = (controller.selectedItemURLs() ?? []).filter(\.isFileURL)
+        if selected.isEmpty {
+            // nil means Finder has not supplied a selection; it is not evidence
+            // that a file is selected. Never show a phantom selection action.
+            pathCopySnapshot = []
+            appendCurrentFolderRow(to: menu, knownFolder: verifiedFolder(controller.targetedURL()))
+        } else {
+            folderCopySnapshot = nil
+            appendPathCopyRows(to: menu, urls: selected)
+        }
         menu.addItem(NSMenuItem.separator())
         appendCustomizeRow(to: menu)
         return menu
@@ -116,7 +119,7 @@ final class FinderSync: FIFinderSync {
         let item = NSMenuItem(title: "拷贝当前文件夹地址", action: #selector(copyCurrentFolder(_:)), keyEquivalent: "")
         item.target = self
         item.tag = currentFolderTag
-        item.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
+        item.image = Self.templateMenuSymbol("folder")
         menu.addItem(item)
     }
 
@@ -128,30 +131,20 @@ final class FinderSync: FIFinderSync {
         } else { NSSound.beep() }
     }
 
-    private func appendPathCopyRows(to menu: NSMenu, urls: [URL], showUnknownSelection: Bool = false) {
+    private func appendPathCopyRows(to menu: NSMenu, urls: [URL]) {
         pathCopySnapshot = urls.filter(\.isFileURL)
-        if pathCopySnapshot.isEmpty {
-            if showUnknownSelection {
-                if !menu.items.isEmpty { menu.addItem(.separator()) }
-                let item = NSMenuItem(title: "拷贝所选项目地址", action: #selector(copyPath(_:)), keyEquivalent: "")
-                item.target = self
-                item.tag = selectedFallbackTag
-                item.image = NSImage(systemSymbolName: "link", accessibilityDescription: nil)
-                menu.addItem(item)
-            }
-            return
-        }
+        guard !pathCopySnapshot.isEmpty else { return }
         if !menu.items.isEmpty { menu.addItem(.separator()) }
 
         let title = PathCopy.title(for: pathCopySnapshot.map { typeName(for: $0) })
         let direct = NSMenuItem(title: title, action: #selector(copyPath(_:)), keyEquivalent: "")
         direct.target = self
         direct.tag = PathCopy.Format.address.rawValue
-        direct.image = NSImage(systemSymbolName: "link", accessibilityDescription: nil)
+        direct.image = Self.templateMenuSymbol("link")
         menu.addItem(direct)
 
         let formats = NSMenuItem(title: "其他拷贝格式", action: nil, keyEquivalent: "")
-        formats.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)
+        formats.image = Self.templateMenuSymbol("doc.on.doc")
         let submenu = NSMenu(title: "")
         for format in PathCopy.Format.allCases where format != .address {
             let item = NSMenuItem(title: format.menuTitle, action: #selector(copyPath(_:)), keyEquivalent: "")
@@ -180,15 +173,6 @@ final class FinderSync: FIFinderSync {
 
     @objc private func copyPath(_ sender: AnyObject?) {
         guard let item = sender as? NSMenuItem else { return }
-        if item.tag == selectedFallbackTag {
-            let selected = FIFinderSyncController.default().selectedItemURLs() ?? []
-            if !selected.isEmpty {
-                writeClipboard(PathCopy.text(for: selected, format: .address))
-            } else if let host = hostAppURL() {
-                RenameHelperLauncher.copyFinderContext(hostApp: host, folderOnly: false)
-            } else { NSSound.beep() }
-            return
-        }
         guard let format = PathCopy.Format(rawValue: item.tag),
               !pathCopySnapshot.isEmpty else { return }
         writeClipboard(PathCopy.text(for: pathCopySnapshot, format: format))
@@ -282,13 +266,22 @@ final class FinderSync: FIFinderSync {
         return image
     }
 
-    private static func menuIcon() -> NSImage {
-        guard let base = NSImage(systemSymbolName: "square.and.pencil",
-                                 accessibilityDescription: "New File") else {
-            return NSImage()
+    // Monochrome Apple SF Symbols; let the menu host choose its foreground
+    // color, including highlighted rows. Keep file-type icons in full color.
+    private static func templateMenuSymbol(_ name: String) -> NSImage {
+        guard let base = NSImage(systemSymbolName: name, accessibilityDescription: nil) else {
+            let fallback = NSImage(size: NSSize(width: 16, height: 16))
+            fallback.isTemplate = true
+            return fallback
         }
-        let config = NSImage.SymbolConfiguration(paletteColors: [.labelColor])
-        return base.withSymbolConfiguration(config) ?? base
+        let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)
+        let image = base.withSymbolConfiguration(config) ?? base
+        image.isTemplate = true
+        return image
+    }
+
+    private static func menuIcon() -> NSImage {
+        templateMenuSymbol("square.and.pencil")
     }
 
     // MARK: - Actions
