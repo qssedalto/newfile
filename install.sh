@@ -1,5 +1,5 @@
 #!/bin/bash
-set -euo pipefail
+set -Eeuo pipefail
 
 TEAM="9JH3YP75ZF"
 GROUP="$TEAM.dev.newfile.NewFile"
@@ -51,6 +51,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+trap 'rc=$?; printf "安装脚本出错：第 %s 行，退出状态 %s\n" "$LINENO" "$rc" >&2' ERR
 
 [[ "$(uname -s)" == Darwin ]] || die "必须在 macOS 上执行。"
 [[ -d "$PARENT" && -w "$PARENT" ]] || die "外置 SSD 未挂载或安装目录不可写。"
@@ -73,19 +74,20 @@ processes() {
 
 running_app() {
     /bin/ps -axww -o comm= | /usr/bin/awk '
-        /\/NewFile\.app\/Contents\/MacOS\/NewFile$/ {
+        !found && /\/NewFile\.app\/Contents\/MacOS\/NewFile$/ {
             sub(/^[[:space:]]+/, "")
             sub(/\/Contents\/MacOS\/NewFile$/, "")
-            print
-            exit
-        }'
+            path=$0
+            found=1
+        }
+        END { if (found) print path }'
 }
 
 stop_newfile() {
     local pid remaining attempt
     # Stop the host first; the Finder extension may otherwise remain alive.
     for ((attempt=0; attempt<20; attempt++)); do
-        remaining="$(processes)"
+        remaining="$(processes)" || { printf "无法读取 NewFile 进程列表。\n" >&2; return 1; }
         [[ -n "$remaining" ]] || return 0
         while IFS= read -r pid; do
             [[ "$pid" =~ ^[0-9]+$ ]] || continue
@@ -93,13 +95,15 @@ stop_newfile() {
         done <<< "$remaining"
         sleep 0.5
     done
-    [[ -z "$(processes)" ]]
+    remaining="$(processes)" || return 1
+    [[ -z "$remaining" ]]
 }
 
 printf '\n===== 停止当前 NewFile =====\n'
-PREVIOUS_RUNNING_APP="$(running_app)"
+PREVIOUS_RUNNING_APP="$(running_app)" || die "无法读取当前运行的 NewFile 路径。"
+CURRENT_PROCESSES="$(processes)" || die "无法读取进程列表。"
 # A Finder extension can be running even if the host window is closed.
-if [[ -z "$PREVIOUS_RUNNING_APP" && -d "$DEST" && -n "$(processes)" ]]; then
+if [[ -z "$PREVIOUS_RUNNING_APP" && -d "$DEST" && -n "$CURRENT_PROCESSES" ]]; then
     PREVIOUS_RUNNING_APP="$DEST"
 fi
 STOP_STARTED=1
