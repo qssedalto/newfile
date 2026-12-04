@@ -203,7 +203,10 @@ final class FinderSync: FIFinderSync {
                 NewFileNotification.toolbarOrMenuUsed,
                 object: nil, userInfo: nil, deliverImmediately: true
             )
-            revealFile(at: url)
+            let selected = revealFile(at: url)
+            if selected, settings?.renameAfterCreation == true, let host = hostAppURL() {
+                RenameHelperLauncher.rename(url: url, hostApp: host)
+            }
         } catch {
             log.error("create failed: \(error.localizedDescription, privacy: .public)")
             NSSound.beep()
@@ -238,7 +241,7 @@ final class FinderSync: FIFinderSync {
         return url.deletingLastPathComponent()
     }
 
-    private func revealFile(at url: URL) {
+    private func revealFile(at url: URL) -> Bool {
         NSWorkspace.shared.selectFile(
             url.path,
             inFileViewerRootedAtPath: url.deletingLastPathComponent().path

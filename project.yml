@@ -15,8 +15,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "0.3.0"
-    CURRENT_PROJECT_VERSION: "9"
+    MARKETING_VERSION: "0.3.1"
+    CURRENT_PROJECT_VERSION: "10"
     DEVELOPMENT_TEAM: 9JH3YP75ZF
     ENABLE_HARDENED_RUNTIME: YES
   configs:
@@ -60,6 +60,13 @@ targets:
     dependencies:
       - target: NewFileExtension
         embed: true
+      - target: NewFileRenameHelper
+        embed: true
+        link: false
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Helpers
       - sdk: FinderSync.framework
       - package: Sparkle
 
@@ -84,6 +91,26 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.newfile.NewFile.NewFileExtension
         CODE_SIGN_ENTITLEMENTS: Extension/NewFileExtension.entitlements
+
+  NewFileRenameHelper:
+    type: application
+    platform: macOS
+    sources:
+      - path: RenameHelper
+    info:
+      path: RenameHelper/Info.plist
+      properties:
+        CFBundleName: NewFileRenameHelper
+        CFBundleDisplayName: NewFile Rename Helper
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSUIElement: true
+        NSAccessibilityDescription: "创建文件后在 Finder 中进入重命名状态。"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.newfile.NewFile.RenameHelper
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: YES
 
   NewFileTests:
     type: bundle.unit-test

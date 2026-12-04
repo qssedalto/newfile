@@ -15,3 +15,7 @@ open NewFile.xcodeproj
 ## 安装到外置 SSD
 
 项目默认签名团队为 `9JH3YP75ZF`。在 Mac 上执行 `bash install.sh`，脚本会重新生成工程、编译 Release、核对主程序与扩展签名及 App Group、暂存复制、替换目标并注册扩展。旧版保存在安装目录下的隐藏备份目录中。不会删除原版的共享配置；不同 Team ID 的共享容器需要单独迁移。脚本未在实际 Mac 上运行。
+
+## 0.3.1 创建后立即重命名（实验功能）
+
+默认关闭。在设置中启用“创建后立即重命名”，并通过“设置辅助功能权限…”授权 NewFile Rename Helper。主程序及 Finder 扩展仍保持原沙盒；独立短时运行的辅助程序不启用 App Sandbox，必须由用户授予辅助功能权限。仅在 Finder 为前台、选中项可通过 AXURL 精确匹配新文件且请求未过期时发送 Return。未授权、无法确认路径或视图不暴露 AXURL 时，手动按 Return 即可。权限不随 JSON 配置导入。未在 macOS 实机编译或验证各 Finder 视图。

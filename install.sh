@@ -122,6 +122,11 @@ BUILT="$DERIVED/Build/Products/Release/NewFile.app"
 verify() {
     local app="$1" target ent actual group
     [[ -d "$app/Contents/PlugIns/$EXT_NAME" ]] || return 1
+    local helper="$app/Contents/Helpers/NewFileRenameHelper.app"
+    [[ -d "$helper" ]] || return 1
+    /usr/bin/codesign --verify --strict "$helper" || return 1
+    actual="$(/usr/bin/codesign -dv --verbose=4 "$helper" 2>&1 | /usr/bin/sed -n 's/^TeamIdentifier=//p')"
+    [[ "$actual" == "$TEAM" ]] || return 1
     /usr/bin/codesign --verify --deep --strict --verbose=2 "$app" || return 1
     for target in "$app" "$app/Contents/PlugIns/$EXT_NAME"; do
         /usr/bin/codesign --verify --strict "$target" || return 1

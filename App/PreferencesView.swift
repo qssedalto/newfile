@@ -6,6 +6,9 @@ import UniformTypeIdentifiers
 @MainActor
 final class PreferencesViewModel: ObservableObject {
     @Published var fileTypes: [FileTypeEntry]
+    @Published var renameAfterCreation: Bool {
+        didSet { store?.renameAfterCreation = renameAfterCreation }
+    }
     @Published var useRightClickSubmenu: Bool {
         didSet { store?.useRightClickSubmenu = useRightClickSubmenu }
     }
@@ -17,6 +20,7 @@ final class PreferencesViewModel: ObservableObject {
         self.store = store
         self.fileTypes = store?.fileTypes ?? SeedPresets.builtIns
         self.useRightClickSubmenu = store?.useRightClickSubmenu ?? false
+        self.renameAfterCreation = store?.renameAfterCreation ?? false
 
         // Persist off a debounce, not per keystroke: every edit used to JSON-encode
         // the full list into UserDefaults synchronously from the row's onChange.
@@ -112,6 +116,16 @@ struct PreferencesView: View {
                 .foregroundStyle(.secondary)
 
             HStack {
+                Toggle("创建后立即重命名", isOn: $vm.renameAfterCreation)
+                Spacer()
+                Button("设置辅助功能权限…") {
+                    RenameHelperLauncher.requestPermission(hostApp: Bundle.main.bundleURL)
+                }
+            }
+            Text("需要授权 NewFile Rename Helper。无法确认 Finder 选中项时，请手动按 Return。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            HStack {
                 Spacer()
                 Button("完成") {
                     vm.persist()
@@ -121,7 +135,7 @@ struct PreferencesView: View {
             }
         }
         .padding(20)
-        .frame(minWidth: 660, minHeight: 560)
+        .frame(minWidth: 660, minHeight: 620)
         .background(InitialFocusClearer())
         .alert("无法导入或导出配置", isPresented: $configError) {
             Button("好", role: .cancel) {}

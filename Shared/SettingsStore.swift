@@ -9,6 +9,7 @@ final class SettingsStore {
     private enum Key {
         static let fileTypes = "fileTypes"
         static let submenu = "useRightClickSubmenu"
+        static let renameAfterCreation = "renameAfterCreation"
         static let schema = "schemaVersion"
         static let pendingOpenPreferences = "pendingOpenPreferences"
     }
@@ -49,6 +50,11 @@ final class SettingsStore {
 
     var enabledTypes: [FileTypeEntry] {
         fileTypes.filter { $0.enabled && $0.canCreate }
+    }
+
+    var renameAfterCreation: Bool {
+        get { defaults.bool(forKey: Key.renameAfterCreation) }
+        set { defaults.set(newValue, forKey: Key.renameAfterCreation) }
     }
 
     var useRightClickSubmenu: Bool {
