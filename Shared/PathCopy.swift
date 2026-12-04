@@ -48,7 +48,8 @@ enum PathCopy {
 
     static func title(for types: [String]) -> String {
         if types.count == 1, let type = types.first {
-            return "拷贝「\(type)」地址"
+            let separator = type.unicodeScalars.first?.isASCII == true ? " " : ""
+            return "拷贝\(separator)\(type)地址"
         }
         return "拷贝 \(types.count) 个项目的地址"
     }

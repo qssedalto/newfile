@@ -2,7 +2,10 @@ import XCTest
 
 final class PathCopyTests: XCTestCase {
     func testTitle() {
-        XCTAssertEqual(PathCopy.title(for: ["Swift 源文件"]), "拷贝「Swift 源文件」地址")
+        XCTAssertEqual(PathCopy.title(for: ["Swift 源文件"]), "拷贝 Swift 源文件地址")
+        XCTAssertEqual(PathCopy.title(for: ["PDF 文稿"]), "拷贝 PDF 文稿地址")
+        XCTAssertEqual(PathCopy.title(for: ["文件夹"]), "拷贝文件夹地址")
+        XCTAssertEqual(PathCopy.title(for: ["文本剪辑"]), "拷贝文本剪辑地址")
         XCTAssertEqual(PathCopy.title(for: ["文件夹", "PDF 文稿"]), "拷贝 2 个项目的地址")
     }
 
