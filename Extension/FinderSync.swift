@@ -318,15 +318,15 @@ final class FinderSync: FIFinderSync {
     private static func toolbarIcon(accessibility: String?) -> NSImage {
         guard let base = NSImage(systemSymbolName: "square.and.pencil",
                                  accessibilityDescription: accessibility) else {
-            return NSImage(size: NSSize(width: 24, height: 24))
+            return NSImage(size: NSSize(width: 19, height: 19))
         }
-        let configuration = NSImage.SymbolConfiguration(pointSize: 22, weight: .medium)
+        let configuration = NSImage.SymbolConfiguration(pointSize: 19, weight: .regular)
         let image = (base.withSymbolConfiguration(configuration) ?? base).copy() as? NSImage ?? base
         // Preserve the symbol's proportions while giving Finder an explicit
         // toolbar-sized image instead of its default small SF Symbol size.
         let longest = max(image.size.width, image.size.height)
         if longest > 0 {
-            let scale = 24 / longest
+            let scale = 19 / longest
             image.size = NSSize(width: image.size.width * scale, height: image.size.height * scale)
         }
         image.isTemplate = true
