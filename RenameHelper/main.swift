@@ -72,19 +72,71 @@ private func rename(_ path: String, _ timestamp: Double) {
 // Finder Sync can return nil outside its managed locations. Only query Finder
 // when the user explicitly clicks a copy command, never from a menu refresh.
 // The Apple event is subject to the normal macOS Automation consent dialog.
-private func copyFinderContext(folderOnly: Bool) {
-    guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" else {
-        NSSound.beep()
+private func showCopyError(_ message: String) {
+    NSLog("NewFile folder copy: %@", message)
+    let alert = NSAlert()
+    alert.messageText = "无法拷贝 Finder 地址"
+    alert.informativeText = message
+    alert.addButton(withTitle: "好")
+    NSApplication.shared.activate(ignoringOtherApps: true)
+    alert.runModal()
+}
+
+private func copyPaths(_ paths: [String]) {
+    guard !paths.isEmpty, paths.allSatisfy({ $0.hasPrefix("/") }) else {
+        showCopyError("当前 Finder 位置没有可拷贝的文件系统地址。")
+        return
+    }
+    let pasteboard = NSPasteboard.general
+    pasteboard.clearContents()
+    if !pasteboard.setString(paths.joined(separator: "\n"), forType: .string) {
+        showCopyError("写入系统剪贴板失败。")
+    }
+}
+
+private func currentFolderFromAX(_ finder: NSRunningApplication) -> String? {
+    guard AXIsProcessTrusted() else { return nil }
+    let app = AXUIElementCreateApplication(finder.processIdentifier)
+    AXUIElementSetMessagingTimeout(app, 0.25)
+    guard let window = element(attr(app, "AXFocusedWindow")) else { return nil }
+    let value = attr(window, "AXDocument")
+    let url = (value as? URL) ?? (value as? String).flatMap { URL(string: $0) }
+    guard let url, url.isFileURL else { return nil }
+    var directory: ObjCBool = false
+    guard FileManager.default.fileExists(atPath: url.path, isDirectory: &directory), directory.boolValue else { return nil }
+    return url.path
+}
+
+private func copyFinderContext(folderOnly: Bool, requestedAt: Double) {
+    let age = Date().timeIntervalSince1970 - requestedAt
+    guard age >= 0, age < 10 else { return }
+    guard let finder = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.finder").first else {
+        showCopyError("Finder 未运行。")
+        return
+    }
+    // Launch Services or a permission sheet can briefly make our helper
+    // frontmost. Accept only Finder or our own agent before reading context.
+    let front = NSWorkspace.shared.frontmostApplication
+    guard front?.processIdentifier == finder.processIdentifier ||
+          front?.processIdentifier == ProcessInfo.processInfo.processIdentifier else {
+        showCopyError("请保持 Finder 窗口在前台，然后重新选择拷贝地址。")
+        return
+    }
+    if folderOnly, let path = currentFolderFromAX(finder) {
+        copyPaths([path])
         return
     }
     let source: String
     if folderOnly {
         source = """
         tell application id "com.apple.finder"
-            if (count of Finder windows) is 0 then
-                return {}
-            end if
-            return {POSIX path of ((target of front Finder window) as alias)}
+            if (count of Finder windows) is 0 then return {}
+            set folderTarget to target of front Finder window
+            try
+                return {URL of folderTarget}
+            on error
+                return {POSIX path of (folderTarget as alias)}
+            end try
         end tell
         """
     } else {
@@ -99,30 +151,38 @@ private func copyFinderContext(folderOnly: Bool) {
         """
     }
     var error: NSDictionary?
-    guard let script = NSAppleScript(source: source),
-          let result = script.executeAndReturnError(&error) as NSAppleEventDescriptor?,
-          error == nil else {
-        let alert = NSAlert()
-        alert.messageText = "无法获取 Finder 地址"
-        alert.informativeText = "请在系统设置 → 隐私与安全性 → 自动化中允许 NewFile Rename Helper 控制 Finder，并确认当前窗口是实际文件夹。\n" + (error?[NSAppleScript.errorMessage] as? String ?? "")
-        alert.addButton(withTitle: "好")
-        NSApplication.shared.activate(ignoringOtherApps: true)
-        alert.runModal()
+    guard let script = NSAppleScript(source: source) else {
+        showCopyError("无法初始化 Finder 查询。")
+        return
+    }
+    let result = script.executeAndReturnError(&error)
+    if let error {
+        showCopyError("请在系统设置 → 隐私与安全性 → 自动化中允许 NewFile Rename Helper 控制 Finder。\n\n" + (error[NSAppleScript.errorMessage] as? String ?? String(describing: error)))
         return
     }
     guard result.numberOfItems > 0 else {
-        NSSound.beep()
+        showCopyError("当前没有可读取的 Finder 文件夹或选中项目。")
         return
     }
-    let paths = (1...result.numberOfItems).compactMap { result.atIndex($0)?.stringValue }
-    guard paths.count == result.numberOfItems, paths.allSatisfy({ $0.hasPrefix("/") }),
-          NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.finder" else {
-        NSSound.beep()
+    let paths = (1...result.numberOfItems).compactMap { index -> String? in
+        guard let value = result.atIndex(index)?.stringValue else { return nil }
+        if value.hasPrefix("/") { return value }
+        guard let url = URL(string: value), url.isFileURL else { return nil }
+        return url.path
+    }
+    guard paths.count == result.numberOfItems else {
+        showCopyError("当前 Finder 位置不是实际文件系统目录。")
         return
     }
-    let pasteboard = NSPasteboard.general
-    pasteboard.clearContents()
-    if !pasteboard.setString(paths.joined(separator: "\n"), forType: .string) { NSSound.beep() }
+    // Automation consent may bring System Settings to the foreground.
+    // Require a fresh click if the original Finder context is no longer active.
+    let current = NSWorkspace.shared.frontmostApplication
+    guard current?.processIdentifier == finder.processIdentifier ||
+          current?.processIdentifier == ProcessInfo.processInfo.processIdentifier else {
+        showCopyError("Finder 焦点已改变。请返回原窗口，再点击一次拷贝地址。")
+        return
+    }
+    copyPaths(paths)
 }
 
 let args = CommandLine.arguments
@@ -136,6 +196,6 @@ if args.count == 2 && args[1] == "--request-access" {
     }
 } else if args.count == 4 && args[1] == "--rename", let timestamp = Double(args[3]) {
     rename(args[2], timestamp)
-} else if args.count == 2 && ["--copy-folder", "--copy-selection"].contains(args[1]) {
-    copyFinderContext(folderOnly: args[1] == "--copy-folder")
+} else if args.count == 3 && ["--copy-folder", "--copy-selection"].contains(args[1]), let timestamp = Double(args[2]) {
+    copyFinderContext(folderOnly: args[1] == "--copy-folder", requestedAt: timestamp)
 }

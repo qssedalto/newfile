@@ -42,8 +42,11 @@ enum RenameHelperLauncher {
     }
 
     static func copyFinderContext(hostApp: URL, folderOnly: Bool) {
-        launch(hostApp, [folderOnly ? "--copy-folder" : "--copy-selection"]) { error in
-            if error != nil { DispatchQueue.main.async { NSSound.beep() } }
+        launch(hostApp, [folderOnly ? "--copy-folder" : "--copy-selection", String(Date().timeIntervalSince1970)]) { error in
+            if let error {
+                NSLog("NewFile folder copy launch failed: %@", error.localizedDescription)
+                DispatchQueue.main.async { NSSound.beep() }
+            }
         }
     }
 

@@ -107,10 +107,18 @@ final class FinderSync: FIFinderSync {
     }
 
     private func verifiedFolder(_ url: URL?) -> URL? {
-        guard let url, url.isFileURL,
-              let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
-              values.isDirectory == true, values.isPackage != true else { return nil }
-        return url
+        guard let url, url.isFileURL else { return nil }
+        if let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
+           let isDirectory = values.isDirectory {
+            return isDirectory && values.isPackage != true ? url : nil
+        }
+        // A directory URL supplied by Finder already carries a directory hint.
+        // Metadata may be unavailable for cloud placeholders or scoped URLs.
+        if url.hasDirectoryPath,
+           !(UTType(filenameExtension: url.pathExtension)?.conforms(to: .package) ?? false) {
+            return url
+        }
+        return nil
     }
 
     private func appendCurrentFolderRow(to menu: NSMenu, knownFolder: URL?) {
@@ -124,7 +132,10 @@ final class FinderSync: FIFinderSync {
     }
 
     @objc private func copyCurrentFolder(_ sender: AnyObject?) {
-        if let folder = folderCopySnapshot {
+        let controller = FIFinderSyncController.default()
+        let selection = controller.selectedItemURLs() ?? []
+        let current = selection.isEmpty ? verifiedFolder(controller.targetedURL()) : nil
+        if let folder = current ?? folderCopySnapshot {
             writeClipboard(folder.path)
         } else if let host = hostAppURL() {
             RenameHelperLauncher.copyFinderContext(hostApp: host, folderOnly: true)
@@ -266,17 +277,24 @@ final class FinderSync: FIFinderSync {
         return image
     }
 
-    // Monochrome Apple SF Symbols; let the menu host choose its foreground
-    // color, including highlighted rows. Keep file-type icons in full color.
+    // Monochrome Apple SF Symbols resolved against system appearance.
+    // Finder controls highlighting; file-type icons remain in full color.
     private static func templateMenuSymbol(_ name: String) -> NSImage {
         guard let base = NSImage(systemSymbolName: name, accessibilityDescription: nil) else {
             let fallback = NSImage(size: NSSize(width: 16, height: 16))
             fallback.isTemplate = true
             return fallback
         }
+        // Finder can rasterize extension menu images in its XPC bridge and
+        // lose the template flag. Resolve a monochrome color before crossing it.
+        let style = UserDefaults.standard.string(forKey: "AppleInterfaceStyle")
+            ?? UserDefaults.standard.persistentDomain(forName: UserDefaults.globalDomain)?["AppleInterfaceStyle"] as? String
+        let dark = style == "Dark" || (style == nil && NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
+        let color: NSColor = dark ? .white : .black
         let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)
+            .applying(NSImage.SymbolConfiguration(paletteColors: [color]))
         let image = base.withSymbolConfiguration(config) ?? base
-        image.isTemplate = true
+        image.isTemplate = false
         return image
     }
 
