@@ -11,3 +11,7 @@ open NewFile.xcodeproj
 ```
 
 在 Xcode 为 App 和 Extension 配置你自己的签名团队及同一个 App Group，必要时使用自己团队下可用的 Bundle ID。构建参数 DEVELOPMENT_TEAM 必须相同。上游 Sparkle 更新入口已禁用，避免自动覆盖 Fork。未包含原厂 Office/iWork 模板，未在 macOS 上进行构建验证。
+
+## 安装到外置 SSD
+
+项目默认签名团队为 `9JH3YP75ZF`。在 Mac 上执行 `bash install.sh`，脚本会重新生成工程、编译 Release、核对主程序与扩展签名及 App Group、暂存复制、替换目标并注册扩展。旧版保存在安装目录下的隐藏备份目录中。不会删除原版的共享配置；不同 Team ID 的共享容器需要单独迁移。脚本未在实际 Mac 上运行。

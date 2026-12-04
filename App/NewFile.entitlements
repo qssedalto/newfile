@@ -11,7 +11,7 @@
     <!-- macOS app-group containers MUST be prefixed with the Team ID, or
          containermanagerd treats the container as TCC-protected and gates
          cross-process access (host app gets the "access data from other apps"
-         prompt; the Finder extension gets hard-REJECTED). Team ID: Q7VD7MTRL8. -->
+         prompt; the Finder extension gets hard-REJECTED). Team ID: 9JH3YP75ZF. -->
     <!-- Sparkle 2 under App Sandbox: the host must be able to look up the
          installer's mach services (<bundle-id>-spks / -spki), or updates fail
          with "installation data was never received". Sparkle sandboxing doc. -->

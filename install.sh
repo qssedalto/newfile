@@ -1,0 +1,114 @@
+#!/bin/bash
+set -euo pipefail
+
+TEAM="9JH3YP75ZF"
+GROUP="$TEAM.dev.newfile.NewFile"
+DEST="/Volumes/Macintosh SSD/Applications/NewFile.app"
+EXT_NAME="NewFileExtension.appex"
+ROOT="$(cd "$(dirname "$0")" && pwd -P)"
+DERIVED="$ROOT/Build"
+PARENT="$(dirname "$DEST")"
+STAGE=""
+MOVED_OLD=0
+MOVED_NEW=0
+COMMITTED=0
+
+die() { printf '错误：%s\n' "$*" >&2; exit 1; }
+cleanup() {
+    local status=$?
+    trap - EXIT
+    if [[ "$COMMITTED" == 0 && "$MOVED_OLD" == 1 ]]; then
+        if [[ "$MOVED_NEW" == 1 && -e "$DEST" ]]; then
+            if ! mv "$DEST" "$STAGE/failed.app"; then
+                printf '无法移走失败版本。旧版保留在：%s/previous.app\n' "$STAGE" >&2
+                exit 1
+            fi
+        fi
+        if ! mv "$STAGE/previous.app" "$DEST"; then
+            printf '自动回滚失败。旧版保留在：%s/previous.app\n' "$STAGE" >&2
+            exit 1
+        fi
+        /usr/bin/pluginkit -a "$DEST/Contents/PlugIns/$EXT_NAME" >/dev/null 2>&1 || true
+        printf '已恢复旧版。\n' >&2
+    elif [[ "$COMMITTED" == 0 && "$MOVED_NEW" == 1 ]]; then
+        mv "$DEST" "$STAGE/failed.app" || exit 1
+    fi
+    if [[ -n "$STAGE" && -d "$STAGE" ]]; then
+        if [[ -e "$STAGE/previous.app" ]]; then
+            printf '旧版备份保留于：%s/previous.app\n' "$STAGE"
+        else
+            rm -rf -- "$STAGE"
+        fi
+    fi
+    exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+[[ "$(uname -s)" == Darwin ]] || die "必须在 macOS 上执行。"
+[[ -d "$PARENT" && -w "$PARENT" ]] || die "外置 SSD 未挂载或安装目录不可写。"
+[[ ! -L "$DEST" ]] || die "安装目标是符号链接，停止。"
+[[ ! -e "$DEST" || -d "$DEST/Contents" ]] || die "目标不是有效的应用程序包。"
+command -v xcodegen >/dev/null || die "请先运行 brew install xcodegen"
+xcodebuild -version >/dev/null || die "请先配置完整 Xcode。"
+cd "$ROOT"
+
+printf '\n===== 生成 Xcode 工程 =====\n'
+xcodegen generate
+printf '\n===== 编译 Release =====\n'
+xcodebuild -project NewFile.xcodeproj -scheme NewFile \
+    -configuration Release -destination 'platform=macOS' \
+    -derivedDataPath "$DERIVED" DEVELOPMENT_TEAM="$TEAM" \
+    -allowProvisioningUpdates build
+
+BUILT="$DERIVED/Build/Products/Release/NewFile.app"
+verify() {
+    local app="$1" target ent actual group
+    [[ -d "$app/Contents/PlugIns/$EXT_NAME" ]] || return 1
+    /usr/bin/codesign --verify --deep --strict --verbose=2 "$app" || return 1
+    for target in "$app" "$app/Contents/PlugIns/$EXT_NAME"; do
+        /usr/bin/codesign --verify --strict "$target" || return 1
+        actual="$(/usr/bin/codesign -dv --verbose=4 "$target" 2>&1 | /usr/bin/sed -n 's/^TeamIdentifier=//p')"
+        [[ "$actual" == "$TEAM" ]] || { printf '签名团队不匹配：%s\n' "$target" >&2; return 1; }
+        group="$(/usr/libexec/PlistBuddy -c 'Print :NewFileAppGroup' "$target/Contents/Info.plist")" || return 1
+        [[ "$group" == "$GROUP" ]] || return 1
+        ent="$(/usr/bin/codesign -d --entitlements :- "$target" 2>/dev/null)" || return 1
+        printf '%s' "$ent" | /usr/bin/grep -Fq "<string>$GROUP</string>" || return 1
+    done
+}
+
+printf '\n===== 验证编译产物 =====\n'
+verify "$BUILT" || die "编译产物签名或 App Group 验证失败，未替换旧版。"
+
+STAGE="$(mktemp -d "$PARENT/.NewFile-install.XXXXXXXX")"
+printf '\n===== 暂存并验证 =====\n'
+/usr/bin/ditto "$BUILT" "$STAGE/NewFile.app"
+verify "$STAGE/NewFile.app" || die "暂存副本验证失败。"
+
+printf '\n===== 退出旧版 =====\n'
+# Stop only processes whose executable path is in the target app.
+# Do not terminate unrelated apps or Finder.
+for executable in "$DEST/Contents/MacOS/NewFile" "$DEST/Contents/PlugIns/$EXT_NAME/Contents/MacOS/NewFileExtension"; do
+    while IFS= read -r pid; do
+        [[ -n "$pid" ]] && kill -TERM "$pid" 2>/dev/null || true
+    done < <(/bin/ps -axo pid=,comm= | /usr/bin/awk -v path="$executable" '{pid=$1; sub(/^[[:space:]]*[0-9]+[[:space:]]+/, ""); if ($0 == path) print pid}')
+done
+
+printf '\n===== 同步到外置 SSD =====\n'
+if [[ -e "$DEST" ]]; then
+    mv "$DEST" "$STAGE/previous.app"
+    MOVED_OLD=1
+fi
+mv "$STAGE/NewFile.app" "$DEST"
+MOVED_NEW=1
+verify "$DEST" || die "安装后的签名验证失败。"
+printf '\n===== 注册 Finder 扩展 =====\n'
+/usr/bin/pluginkit -a "$DEST/Contents/PlugIns/$EXT_NAME" || die "扩展注册失败。"
+COMMITTED=1
+
+# Keep one installation's old app as a rollback copy; never delete user data.
+printf '\n安装成功：%s\n' "$DEST"
+printf 'Team ID：%s\nApp Group：%s\n' "$TEAM" "$GROUP"
+/usr/bin/open "$DEST" || printf '请手动打开 NewFile。\n' >&2
+printf '如 Finder 菜单未出现，请在系统设置中重新启用 NewFile 扩展。\n'

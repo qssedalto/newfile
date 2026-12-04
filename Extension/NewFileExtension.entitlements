@@ -17,7 +17,7 @@
     </array>
     <!-- macOS app-group containers MUST be prefixed with the Team ID, or
          containermanagerd treats the container as TCC-protected and REJECTS
-         the extension's access (empty settings -> no menu). Team ID: Q7VD7MTRL8. -->
+         the extension's access (empty settings -> no menu). Team ID: 9JH3YP75ZF. -->
     <key>com.apple.security.application-groups</key>
     <array>
         <string>$(DEVELOPMENT_TEAM).dev.newfile.NewFile</string>
