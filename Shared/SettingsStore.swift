@@ -103,7 +103,10 @@ final class SettingsStore {
     /// deleted it. A custom type with the same extension is kept alongside.
     private func ensureBuiltIns(_ types: [FileTypeEntry]) -> [FileTypeEntry] {
         let missing = SeedPresets.builtIns.filter { preset in
-            !types.contains { ($0.isBuiltIn || preset.requiresBinaryTemplate) && $0.ext.caseInsensitiveCompare(preset.ext) == .orderedSame }
+            !types.contains {
+                ($0.isBuiltIn || preset.requiresBinaryTemplate || SeedPresets.additional.contains(where: { $0.ext == preset.ext })) &&
+                $0.ext.caseInsensitiveCompare(preset.ext) == .orderedSame
+            }
         }
         guard !missing.isEmpty else { return types }
         let restored = types + missing

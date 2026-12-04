@@ -7,7 +7,9 @@ final class SeedPresetsTests: XCTestCase {
 
     func testSeed_orderMatchesSpec() {
         let exts = SeedPresets.builtIns.map { $0.ext }
-        XCTAssertEqual(exts, ["txt","md","env","json","yml","sh","gitignore","html","rtf","docx","xlsx","pptx","pages","numbers","key","R","py","swift","tex"])
+        XCTAssertEqual(Array(exts.prefix(19)), ["txt","md","env","json","yml","sh","gitignore","html","rtf","docx","xlsx","pptx","pages","numbers","key","R","py","swift","tex"])
+        XCTAssertEqual(Array(exts.dropFirst(19)), SeedPresets.additional.map(\.ext))
+        XCTAssertEqual(Set(exts.map { $0.lowercased() }).count, exts.count)
     }
 
     func testSeed_onlyTxtEnabled() {
@@ -32,7 +34,8 @@ final class SeedPresetsTests: XCTestCase {
     }
 
     func testSeed_templatesEmptyExceptRTF() {
-        XCTAssertTrue(SeedPresets.builtIns.filter { $0.ext != "rtf" }.allSatisfy { $0.template.isEmpty })
+        XCTAssertTrue(SeedPresets.builtIns.prefix(19).filter { $0.ext != "rtf" }.allSatisfy { $0.template.isEmpty })
+        XCTAssertNotNil(SeedPresets.additional.first(where: { $0.ext == "ipynb" }).flatMap { try? JSONSerialization.jsonObject(with: Data($0.template.utf8)) })
     }
 
     /// An empty .rtf is not a valid RTF document (issue #4) — the preset must

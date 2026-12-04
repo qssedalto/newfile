@@ -39,10 +39,10 @@ struct FileTypeEntry: Codable, Identifiable, Equatable, Hashable {
     }
     var group: Int {
         switch ext.lowercased() {
-        case "txt", "md", "rtf", "tex": return 0
+        case "txt", "md", "rtf", "tex", "rmd", "bib", "ipynb", "csv", "tsv": return 0
         case "docx", "xlsx", "pptx": return 1
         case "pages", "numbers", "key": return 2
-        case "r", "py", "swift", "sh", "html": return 3
+        case "r", "py", "swift", "sh", "html", "sql", "js", "ts", "jsx", "tsx", "css", "scss", "vue", "svelte", "svg", "c", "cpp", "h", "m", "mm", "java", "kt", "go", "rs", "cs", "rb", "lua", "php", "dart", "jl", "ps1", "applescript", "zsh", "fish": return 3
         default: return 4
         }
     }

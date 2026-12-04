@@ -13,6 +13,7 @@ final class FinderSync: FIFinderSync {
     // representedObject can't carry a Swift struct across the FinderSync XPC bridge,
     // so the action handler looks the entry up by tag instead.
     private var menuEntrySnapshot: [FileTypeEntry] = []
+    private var pathCopySnapshot: [URL] = []
 
     override init() {
         super.init()
@@ -24,7 +25,7 @@ final class FinderSync: FIFinderSync {
 
     override var toolbarItemName: String { "NewFile" }
 
-    override var toolbarItemToolTip: String { "在此文件夹中创建文件" }
+    override var toolbarItemToolTip: String { "新建文件或拷贝项目地址" }
 
     override var toolbarItemImage: NSImage {
         Self.toolbarIcon(accessibility: "New File")
@@ -35,11 +36,22 @@ final class FinderSync: FIFinderSync {
     override func menu(for menu: FIMenuKind) -> NSMenu? {
         switch menu {
         case .contextualMenuForItems:
-            return nil
+            let menu = NSMenu(title: "")
+            pathCopySnapshot = FIFinderSyncController.default().selectedItemURLs() ?? []
+            appendPathCopyRows(to: menu, urls: pathCopySnapshot)
+            return menu.items.isEmpty ? nil : menu
         case .toolbarItemMenu:
             return buildToolbarMenu()
-        default:
+        case .contextualMenuForContainer:
             return buildContextMenu()
+        case .contextualMenuForSidebar:
+            let menu = NSMenu(title: "")
+            let controller = FIFinderSyncController.default()
+            let urls = controller.targetedURL().map { [$0] } ?? []
+            appendPathCopyRows(to: menu, urls: urls)
+            return menu.items.isEmpty ? nil : menu
+        @unknown default:
+            return nil
         }
     }
 
@@ -52,6 +64,10 @@ final class FinderSync: FIFinderSync {
         } else {
             addGroupedRows(entries, to: menu)
         }
+        let controller = FIFinderSyncController.default()
+        let selected = controller.selectedItemURLs() ?? []
+        let urls = selected.isEmpty ? (controller.targetedURL().map { [$0] } ?? []) : selected
+        appendPathCopyRows(to: menu, urls: urls)
         menu.addItem(NSMenuItem.separator())
         appendCustomizeRow(to: menu)
         return menu
@@ -63,9 +79,7 @@ final class FinderSync: FIFinderSync {
         let entries = settings?.enabledTypes ?? []
         if entries.isEmpty {
             appendEmptyRow(to: menu)
-            return menu
-        }
-        if settings?.useRightClickSubmenu == true {
+        } else if settings?.useRightClickSubmenu == true {
             let parent = NSMenuItem(title: "新建文件", action: nil, keyEquivalent: "")
             parent.image = Self.menuIcon()
             let sub = NSMenu(title: "")
@@ -75,7 +89,59 @@ final class FinderSync: FIFinderSync {
         } else {
             addGroupedRows(entries, to: menu)
         }
+        let urls = FIFinderSyncController.default().targetedURL().map { [$0] } ?? []
+        appendPathCopyRows(to: menu, urls: urls)
         return menu
+    }
+
+    private func appendPathCopyRows(to menu: NSMenu, urls: [URL]) {
+        pathCopySnapshot = urls.filter(\.isFileURL)
+        guard !pathCopySnapshot.isEmpty else { return }
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
+
+        let title = PathCopy.title(for: pathCopySnapshot.map { typeName(for: $0) })
+        let direct = NSMenuItem(title: title, action: #selector(copyPath(_:)), keyEquivalent: "")
+        direct.target = self
+        direct.tag = PathCopy.Format.address.rawValue
+        direct.image = NSImage(systemSymbolName: "link", accessibilityDescription: nil)
+        menu.addItem(direct)
+
+        let formats = NSMenuItem(title: "其他拷贝格式", action: nil, keyEquivalent: "")
+        formats.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)
+        let submenu = NSMenu(title: "")
+        for format in PathCopy.Format.allCases where format != .address {
+            let item = NSMenuItem(title: format.menuTitle, action: #selector(copyPath(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = format.rawValue
+            submenu.addItem(item)
+        }
+        formats.submenu = submenu
+        menu.addItem(formats)
+    }
+
+    private func typeName(for url: URL) -> String {
+        let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+        if values?.isDirectory == true && values?.isPackage != true {
+            if let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .package) {
+                // Finder packages (including apps) are documents, not ordinary folders.
+            } else { return "文件夹" }
+        }
+        if let known = PathCopy.knownType(filename: url.lastPathComponent, extension: url.pathExtension) {
+            return known
+        }
+        if values?.isDirectory == true && url.pathExtension.isEmpty { return "文件夹" }
+        if url.pathExtension.isEmpty { return "文件" }
+        return "\(url.pathExtension.uppercased()) 文件"
+    }
+
+    @objc private func copyPath(_ sender: AnyObject?) {
+        guard let item = sender as? NSMenuItem,
+              let format = PathCopy.Format(rawValue: item.tag),
+              !pathCopySnapshot.isEmpty else { return }
+        let value = PathCopy.text(for: pathCopySnapshot, format: format)
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        if !pasteboard.setString(value, forType: .string) { NSSound.beep() }
     }
 
     private func appendCustomizeRow(to menu: NSMenu) {
