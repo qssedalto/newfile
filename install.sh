@@ -12,6 +12,8 @@ STAGE=""
 MOVED_OLD=0
 MOVED_NEW=0
 COMMITTED=0
+PREVIOUS_RUNNING_APP=""
+STOP_STARTED=0
 
 die() { printf '错误：%s\n' "$*" >&2; exit 1; }
 cleanup() {
@@ -40,6 +42,10 @@ cleanup() {
             rm -rf -- "$STAGE"
         fi
     fi
+    if [[ "$COMMITTED" == 0 && "$STOP_STARTED" == 1 && -n "$PREVIOUS_RUNNING_APP" && -d "$PREVIOUS_RUNNING_APP" ]]; then
+        printf '尝试重新启动原版：%s\n' "$PREVIOUS_RUNNING_APP" >&2
+        /usr/bin/open "$PREVIOUS_RUNNING_APP" || true
+    fi
     exit "$status"
 }
 trap cleanup EXIT
@@ -53,6 +59,52 @@ trap 'exit 143' TERM
 command -v xcodegen >/dev/null || die "请先运行 brew install xcodegen"
 xcodebuild -version >/dev/null || die "请先配置完整 Xcode。"
 cd "$ROOT"
+
+# Match NewFile executables by their full bundle path, including copies
+# launched from Xcode or installed elsewhere. Never terminate Finder itself.
+processes() {
+    /bin/ps -axww -o pid=,comm= | /usr/bin/awk '
+        { pid=$1; sub(/^[[:space:]]*[0-9]+[[:space:]]+/, "") }
+        /\/NewFile\.app\/Contents\/MacOS\/NewFile$/ ||
+        /\/NewFile\.app\/Contents\/PlugIns\/NewFileExtension\.appex\/Contents\/MacOS\/NewFileExtension$/ {
+            print pid
+        }'
+}
+
+running_app() {
+    /bin/ps -axww -o comm= | /usr/bin/awk '
+        /\/NewFile\.app\/Contents\/MacOS\/NewFile$/ {
+            sub(/^[[:space:]]+/, "")
+            sub(/\/Contents\/MacOS\/NewFile$/, "")
+            print
+            exit
+        }'
+}
+
+stop_newfile() {
+    local pid remaining attempt
+    # Stop the host first; the Finder extension may otherwise remain alive.
+    for ((attempt=0; attempt<20; attempt++)); do
+        remaining="$(processes)"
+        [[ -n "$remaining" ]] || return 0
+        while IFS= read -r pid; do
+            [[ "$pid" =~ ^[0-9]+$ ]] || continue
+            kill -TERM "$pid" 2>/dev/null || true
+        done <<< "$remaining"
+        sleep 0.5
+    done
+    [[ -z "$(processes)" ]]
+}
+
+printf '\n===== 停止当前 NewFile =====\n'
+PREVIOUS_RUNNING_APP="$(running_app)"
+# A Finder extension can be running even if the host window is closed.
+if [[ -z "$PREVIOUS_RUNNING_APP" && -d "$DEST" && -n "$(processes)" ]]; then
+    PREVIOUS_RUNNING_APP="$DEST"
+fi
+STOP_STARTED=1
+stop_newfile || die "NewFile 或 Finder 扩展仍在运行，请关闭后重试。"
+printf '旧版进程已退出。\n'
 
 printf '\n===== 生成 Xcode 工程 =====\n'
 xcodegen generate
@@ -86,14 +138,8 @@ printf '\n===== 暂存并验证 =====\n'
 /usr/bin/ditto "$BUILT" "$STAGE/NewFile.app"
 verify "$STAGE/NewFile.app" || die "暂存副本验证失败。"
 
-printf '\n===== 退出旧版 =====\n'
-# Stop only processes whose executable path is in the target app.
-# Do not terminate unrelated apps or Finder.
-for executable in "$DEST/Contents/MacOS/NewFile" "$DEST/Contents/PlugIns/$EXT_NAME/Contents/MacOS/NewFileExtension"; do
-    while IFS= read -r pid; do
-        [[ -n "$pid" ]] && kill -TERM "$pid" 2>/dev/null || true
-    done < <(/bin/ps -axo pid=,comm= | /usr/bin/awk -v path="$executable" '{pid=$1; sub(/^[[:space:]]*[0-9]+[[:space:]]+/, ""); if ($0 == path) print pid}')
-done
+printf '\n===== 确认旧版未重新启动 =====\n'
+stop_newfile || die "检测到旧版仍在运行，未替换应用程序。"
 
 printf '\n===== 同步到外置 SSD =====\n'
 if [[ -e "$DEST" ]]; then
@@ -110,5 +156,5 @@ COMMITTED=1
 # Keep one installation's old app as a rollback copy; never delete user data.
 printf '\n安装成功：%s\n' "$DEST"
 printf 'Team ID：%s\nApp Group：%s\n' "$TEAM" "$GROUP"
-/usr/bin/open "$DEST" || printf '请手动打开 NewFile。\n' >&2
+/usr/bin/open -n "$DEST" || printf '请手动打开 NewFile。\n' >&2
 printf '如 Finder 菜单未出现，请在系统设置中重新启用 NewFile 扩展。\n'
