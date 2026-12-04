@@ -1,5 +1,4 @@
 import AppKit
-import Sparkle
 import SwiftUI
 
 @main
@@ -7,12 +6,6 @@ struct NewFileApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
 
     private static let sponsorsURL = URL(string: "https://github.com/sponsors/mariusgm")!
-
-    private let updaterController = SPUStandardUpdaterController(
-        startingUpdater: true,
-        updaterDelegate: nil,
-        userDriverDelegate: nil
-    )
 
     var body: some Scene {
         WindowGroup("NewFile") {
@@ -22,23 +15,19 @@ struct NewFileApp: App {
         .windowResizability(.contentSize)
         .commands {
             CommandGroup(after: .appInfo) {
-                Button("Check for Updates…") {
-                    updaterController.checkForUpdates(nil)
-                }
-                Divider()
                 // Tip link only: opens the GitHub Sponsors page in the browser.
                 // Leave it out of any Mac App Store build (App Review 3.1.1).
-                Button("Support NewFile…") {
+                Button("支持 NewFile…") {
                     NSWorkspace.shared.open(Self.sponsorsURL)
                 }
-                Button("Uninstall NewFile…") {
+                Button("卸载 NewFile…") {
                     UninstallHelper.run()
                 }
             }
             // One Settings window for every entry point (see
             // PreferencesWindowController); no SwiftUI Settings scene.
             CommandGroup(replacing: .appSettings) {
-                Button("Settings…") {
+                Button("设置…") {
                     PreferencesWindowController.shared.show()
                 }
                 .keyboardShortcut(",", modifiers: .command)

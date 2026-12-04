@@ -16,7 +16,7 @@ struct TemplateEditorSheet: View {
     }
 
     private var title: String {
-        extLabel.isEmpty ? "Template" : "Template for .\(extLabel)"
+        extLabel.isEmpty ? "模板" : "Template for .\(extLabel)"
     }
 
     private var trimmedBuffer: String {
@@ -63,7 +63,7 @@ struct TemplateEditorSheet: View {
                                                 : AnyShapeStyle(Color.orange))
             HStack {
                 if hadTemplate {
-                    Button("Remove Template", role: .destructive) {
+                    Button("移除模板", role: .destructive) {
                         template = ""
                         dismiss()
                     }
@@ -71,9 +71,9 @@ struct TemplateEditorSheet: View {
                     .help("The type keeps working; new files start empty")
                 }
                 Spacer()
-                Button("Cancel", role: .cancel) { dismiss() }
+                Button("取消", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Save Template") {
+                Button("存储模板") {
                     // Saving empty content removes the template — an empty
                     // template is indistinguishable from none.
                     template = buffer

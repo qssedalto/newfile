@@ -15,8 +15,8 @@ packages:
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "0.2.5"
-    CURRENT_PROJECT_VERSION: "8"
+    MARKETING_VERSION: "0.3.0"
+    CURRENT_PROJECT_VERSION: "9"
     DEVELOPMENT_TEAM: Q7VD7MTRL8
     ENABLE_HARDENED_RUNTIME: YES
   configs:
@@ -37,6 +37,7 @@ targets:
     info:
       path: App/Info.plist
       properties:
+        NewFileAppGroup: $(DEVELOPMENT_TEAM).dev.newfile.NewFile
         CFBundleName: NewFile
         CFBundleDisplayName: NewFile
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -47,7 +48,7 @@ targets:
         NSHumanReadableCopyright: "Copyright © 2026 mariusgm. MIT licensed."
         SUFeedURL: https://newfile.dev/appcast.xml
         SUPublicEDKey: VNFrAAvp01AWAL4Fiu+UqH9avAFZGy+vEgf9G9Ri3nk= # gitleaks:allow (Sparkle EdDSA public key, safe to commit)
-        SUEnableAutomaticChecks: true
+        SUEnableAutomaticChecks: false
         SUEnableInstallerLauncherService: true
         SUScheduledCheckInterval: 86400
     settings:
@@ -71,6 +72,7 @@ targets:
     info:
       path: Extension/Info.plist
       properties:
+        NewFileAppGroup: $(DEVELOPMENT_TEAM).dev.newfile.NewFile
         CFBundleName: NewFileExtension
         CFBundleDisplayName: NewFile Extension
         CFBundleShortVersionString: $(MARKETING_VERSION)

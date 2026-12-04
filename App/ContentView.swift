@@ -45,9 +45,9 @@ struct ContentView: View {
     /// versions keep the original path.
     private static var extensionSettingsPath: String {
         if #available(macOS 27, *) {
-            return "System Settings → General → Login Items & Extensions → Extensions → By Category → ⓘ next to File Providers → turn on NewFile."
+            return "系统设置 → 通用 → 登录项与扩展 → 扩展 → 按类别 → 文件提供程序旁的 ⓘ → 打开 NewFile。"
         }
-        return "System Settings → General → Login Items & Extensions → Added Extensions → toggle NewFile Extension."
+        return "系统设置 → 通用 → 登录项与扩展 → 已添加的扩展 → 打开 NewFile 扩展。"
     }
 
     var body: some View {
@@ -59,12 +59,12 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 28) {
                     StepView(
                         badge: .number(1, isComplete: status.extensionEnabled),
-                        title: "Enable the Finder extension",
+                        title: "启用 Finder 扩展",
                         description: .path(Self.extensionSettingsPath),
                         primaryButton: PrimaryButton(
                             title: status.extensionEnabled
-                                ? "Manage in System Settings"
-                                : "Open Login Items & Extensions",
+                                ? "在系统设置中管理"
+                                : "打开登录项与扩展",
                             action: openExtensionsSettings,
                             prominent: !status.extensionEnabled
                         )
@@ -73,15 +73,15 @@ struct ContentView: View {
                     // the extension actually fired end to end.
                     StepView(
                         badge: .number(2, isComplete: status.hasUsedAction),
-                        title: "Add and customize file types",
+                        title: "添加和自定文件类型",
                         description: .twoLine(
-                            primary: "Choose which file types appear when you right-click in a Finder window.",
+                            primary: "选取在 Finder 窗口中点按右键时显示的文件类型。",
                             secondary: status.hasUsedAction
-                                ? "Working — NewFile has created a file from Finder."
-                                : "Then right-click in any folder → New Text File. The check appears once NewFile creates a file."
+                                ? "已就绪：NewFile 已通过 Finder 创建文件。"
+                                : "在文件夹中点按右键，选取新建纯文本文稿。成功创建后将显示勾号。"
                         ),
                         primaryButton: PrimaryButton(
-                            title: "Customize File Types…",
+                            title: "自定文件类型…",
                             action: { PreferencesWindowController.shared.show() },
                             // One loud button at a time: step 1 owns it until the
                             // extension is on.
@@ -91,11 +91,11 @@ struct ContentView: View {
                 }
                 StepView(
                     badge: .optional,
-                    title: "Add a toolbar button",
-                    titlePrefix: "OPTIONAL",
+                    title: "添加工具栏按钮",
+                    titlePrefix: "可选",
                     description: .pathWithNote(
-                        path: "View → Customize Toolbar… → drag the NewFile icon into the toolbar.",
-                        note: "Use the toolbar button in iCloud Drive folders — macOS hides right-click items from other apps there."
+                        path: "显示 → 自定工具栏… → 将 NewFile 图标拖入工具栏。",
+                        note: "在 iCloud 云盘文件夹中使用工具栏按钮；macOS 会隐藏第三方右键菜单。"
                     ),
                     primaryButton: nil
                 )
@@ -119,7 +119,7 @@ struct ContentView: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("NewFile")
                 .font(.system(.largeTitle).weight(.semibold))
-            Text("The missing New File button for macOS.")
+            Text("为 macOS 添加新建文件功能。")
                 .font(.title3)
                 .foregroundStyle(.secondary)
         }
@@ -129,7 +129,7 @@ struct ContentView: View {
         HStack(spacing: 12) {
             Spacer()
             if !status.extensionEnabled {
-                Button("Refresh status", action: status.refresh)
+                Button("刷新状态", action: status.refresh)
                     .buttonStyle(.link)
                     .font(.caption)
             }

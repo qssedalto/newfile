@@ -1,0 +1,13 @@
+# NewFile 0.3.0（中文 Fork）
+
+- Office / iWork: 在设置中点击导入，选择由对应应用保存的真实空白文档。只支持单个 ZIP 格式文档文件（最大 2 MiB）；iWork 如为包，请先在原应用中转换为单个文件。扩展名和 ZIP 签名检查并非完整格式验证，请先在原应用打开模板。未导入时不会出现在 Finder 菜单。导入会保存文档字节，请勿使用含私人信息的模板。
+- 设置导入/导出 JSON 包含模板字节；旧配置字段仍可读取，自定义名称保留。新的签名 Team ID 会改变 App Group，不能保证自动读取旧应用配置。
+- 使用 XcodeGen 生成工程：
+
+```sh
+brew install xcodegen
+xcodegen generate
+open NewFile.xcodeproj
+```
+
+在 Xcode 为 App 和 Extension 配置你自己的签名团队及同一个 App Group，必要时使用自己团队下可用的 Bundle ID。构建参数 DEVELOPMENT_TEAM 必须相同。上游 Sparkle 更新入口已禁用，避免自动覆盖 Fork。未包含原厂 Office/iWork 模板，未在 macOS 上进行构建验证。

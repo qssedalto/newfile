@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import SwiftUI
 import UniformTypeIdentifiers
@@ -60,13 +61,16 @@ struct PreferencesView: View {
     @ObservedObject var vm: PreferencesViewModel
     let onDone: () -> Void
     @State private var draggingID: UUID?
+    @State private var configError = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("File Types").font(.headline)
+                Text("文件类型").font(.headline)
                 Spacer()
-                Button("+ Add Type…") { vm.addCustomType() }
+                Button("导入配置…") { transferConfig(importing: true) }
+                Button("导出配置…") { transferConfig(importing: false) }
+                Button("添加类型…") { vm.addCustomType() }
             }
 
             columnHeaders
@@ -77,7 +81,7 @@ struct PreferencesView: View {
                 VStack(spacing: 0) {
                     ForEach($vm.fileTypes) { $entry in
                         if !entry.isBuiltIn && isFirstCustom(entry, in: vm.fileTypes) {
-                            sectionHeader("Custom Types")
+                            sectionHeader("自定类型")
                         }
                         FileTypeRow(
                             entry: $entry,
@@ -102,14 +106,14 @@ struct PreferencesView: View {
                     .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1)
             )
 
-            Toggle("Group enabled types in a submenu", isOn: $vm.useRightClickSubmenu)
-            Text("When off, each enabled type appears directly in the Finder menu.")
+            Toggle("在子菜单中显示已启用的文件类型", isOn: $vm.useRightClickSubmenu)
+            Text("关闭后，各文件类型直接显示在 Finder 菜单中。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
 
             HStack {
                 Spacer()
-                Button("Done") {
+                Button("完成") {
                     vm.persist()
                     onDone()
                 }
@@ -119,23 +123,64 @@ struct PreferencesView: View {
         .padding(20)
         .frame(minWidth: 660, minHeight: 560)
         .background(InitialFocusClearer())
+        .alert("无法导入或导出配置", isPresented: $configError) {
+            Button("好", role: .cancel) {}
+        }
+    }
+
+    private struct Config: Codable {
+        var fileTypes: [FileTypeEntry]
+        var useRightClickSubmenu: Bool
+    }
+
+    private func transferConfig(importing: Bool) {
+        do {
+            if importing {
+                let panel = NSOpenPanel()
+                panel.allowedContentTypes = [.json]
+                guard panel.runModal() == .OK, let url = panel.url else { return }
+                let values = try url.resourceValues(forKeys: [.fileSizeKey])
+                guard (values.fileSize ?? Int.max) <= 32 * 1024 * 1024 else { throw CocoaError(.fileReadTooLarge) }
+                let config = try JSONDecoder().decode(Config.self, from: Data(contentsOf: url))
+                guard Set(config.fileTypes.map(\.id)).count == config.fileTypes.count,
+                      config.fileTypes.allSatisfy({ (try? FileTypeEntry.validateExtension($0.ext)) == $0.ext && ($0.binaryTemplate == nil || $0.hasBinaryTemplate) && !$0.baseName.contains("/") && !$0.baseName.contains("\\") }) else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                let confirm = NSAlert()
+                confirm.messageText = "替换当前配置？"
+                confirm.informativeText = "建议先导出备份。"
+                confirm.addButton(withTitle: "替换")
+                confirm.addButton(withTitle: "取消")
+                guard confirm.runModal() == .alertFirstButtonReturn else { return }
+                vm.fileTypes = config.fileTypes
+                vm.useRightClickSubmenu = config.useRightClickSubmenu
+                vm.persist()
+            } else {
+                let panel = NSSavePanel()
+                panel.allowedContentTypes = [.json]
+                panel.nameFieldStringValue = "NewFile.json"
+                guard panel.runModal() == .OK, let url = panel.url else { return }
+                let config = Config(fileTypes: vm.fileTypes, useRightClickSubmenu: vm.useRightClickSubmenu)
+                try JSONEncoder().encode(config).write(to: url, options: .atomic)
+            }
+        } catch { configError = true }
     }
 
     /// Column captions for the row fields. Mirrors FileTypeRow's fixed widths
     /// so the captions line up; "enabled" spans the handle + toggle columns.
     private var columnHeaders: some View {
         HStack(spacing: 8) {
-            Text("Enabled")
+            Text("启用")
                 .frame(width: FileTypeRow.handleColumnWidth + 8 + FileTypeRow.toggleColumnWidth,
                        alignment: .trailing)
-                .help("Checked types appear in the Finder menu")
-            Text("Extension")
+                .help("勾选的类型显示在 Finder 菜单中")
+            Text("扩展名")
                 .frame(width: 110, alignment: .leading)
-            Text("Menu Label")
+            Text("菜单名称")
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text("Default Filename")
+            Text("默认文件名")
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text("Template")
+            Text("模板")
                 .frame(width: FileTypeRow.templateColumnWidth)
             Color.clear.frame(width: FileTypeRow.deleteColumnWidth + 4, height: 1)
         }
