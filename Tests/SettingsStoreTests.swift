@@ -77,7 +77,7 @@ final class SettingsStoreTests: XCTestCase {
         let migrated = store.fileTypes
         let png = migrated.first { $0.ext == "png" }!
         XCTAssertEqual(png.displayName, "")
-        XCTAssertEqual(png.menuTitle, "New .png")
+        XCTAssertEqual(png.menuTitle, "新建 .png 文件")
         XCTAssertEqual(defaults.integer(forKey: "schemaVersion"), 3)
         // Migration persisted: a fresh decode sees the blanked label too.
         let reread = try JSONDecoder().decode(
@@ -95,7 +95,7 @@ final class SettingsStoreTests: XCTestCase {
 
         let migrated = store.fileTypes
         XCTAssertEqual(migrated.first { $0.ext == "png" }!.displayName, "Screenshot")
-        XCTAssertEqual(migrated.first { $0.ext == "txt" }!.displayName, "New Text File")
+        XCTAssertEqual(migrated.first { $0.ext == "txt" }!.displayName, "新建纯文本文稿")
     }
 
     func testMigration_runsOnce_userCanRetypeNewFileAfterSchema2() throws {

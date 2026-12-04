@@ -7,7 +7,7 @@ final class SeedPresetsTests: XCTestCase {
 
     func testSeed_orderMatchesSpec() {
         let exts = SeedPresets.builtIns.map { $0.ext }
-        XCTAssertEqual(exts, ["txt", "md", "env", "json", "yml", "sh", "gitignore", "html", "rtf"])
+        XCTAssertEqual(exts, ["txt","md","env","json","yml","sh","gitignore","html","rtf","docx","xlsx","pptx","pages","numbers","key","R","py","swift","tex"])
     }
 
     func testSeed_onlyTxtEnabled() {
@@ -40,7 +40,7 @@ final class SeedPresetsTests: XCTestCase {
     func testSeed_rtfHasMinimalRTFTemplateAndBaseName() {
         let rtf = SeedPresets.builtIns.first { $0.ext == "rtf" }
         XCTAssertEqual(rtf?.template, "{\\rtf1}")
-        XCTAssertEqual(rtf?.baseName, "Untitled")
+        XCTAssertEqual(rtf?.baseName, "空白文稿")
     }
 
     func testSeed_displayNamesNonEmpty() {

@@ -1,5 +1,6 @@
 import Cocoa
 import FinderSync
+import UniformTypeIdentifiers
 import os
 
 private let log = Logger(subsystem: "dev.newfile.NewFile", category: "extension")
@@ -23,7 +24,7 @@ final class FinderSync: FIFinderSync {
 
     override var toolbarItemName: String { "NewFile" }
 
-    override var toolbarItemToolTip: String { "Create a new file in this folder" }
+    override var toolbarItemToolTip: String { "在此文件夹中创建文件" }
 
     override var toolbarItemImage: NSImage {
         Self.toolbarIcon(accessibility: "New File")
@@ -49,7 +50,7 @@ final class FinderSync: FIFinderSync {
         if entries.isEmpty {
             appendEmptyRow(to: menu)
         } else {
-            for entry in entries { addRow(for: entry, to: menu) }
+            addGroupedRows(entries, to: menu)
         }
         menu.addItem(NSMenuItem.separator())
         appendCustomizeRow(to: menu)
@@ -65,21 +66,21 @@ final class FinderSync: FIFinderSync {
             return menu
         }
         if settings?.useRightClickSubmenu == true {
-            let parent = NSMenuItem(title: "New File", action: nil, keyEquivalent: "")
+            let parent = NSMenuItem(title: "新建文件", action: nil, keyEquivalent: "")
             parent.image = Self.menuIcon()
             let sub = NSMenu(title: "")
-            for entry in entries { addRow(for: entry, to: sub) }
+            addGroupedRows(entries, to: sub)
             parent.submenu = sub
             menu.addItem(parent)
         } else {
-            for entry in entries { addRow(for: entry, to: menu) }
+            addGroupedRows(entries, to: menu)
         }
         return menu
     }
 
     private func appendCustomizeRow(to menu: NSMenu) {
         let item = NSMenuItem(
-            title: "Customize…",
+            title: "自定文件类型…",
             action: #selector(openPreferences(_:)),
             keyEquivalent: ""
         )
@@ -89,7 +90,7 @@ final class FinderSync: FIFinderSync {
 
     private func appendEmptyRow(to menu: NSMenu) {
         let item = NSMenuItem(
-            title: "Enable a file type in NewFile…",
+            title: "在 NewFile 中启用文件类型…",
             action: #selector(openPreferences(_:)),
             keyEquivalent: ""
         )
@@ -124,6 +125,17 @@ final class FinderSync: FIFinderSync {
             .deletingLastPathComponent()  // NewFile.app
     }
 
+    private func addGroupedRows(_ entries: [FileTypeEntry], to menu: NSMenu) {
+        var previous = false
+        for group in 0...4 {
+            let rows = entries.filter { $0.group == group }
+            guard !rows.isEmpty else { continue }
+            if previous { menu.addItem(.separator()) }
+            for entry in rows { addRow(for: entry, to: menu) }
+            previous = true
+        }
+    }
+
     private func addRow(for entry: FileTypeEntry, to menu: NSMenu) {
         let item = NSMenuItem(
             title: entry.menuTitle,
@@ -131,7 +143,10 @@ final class FinderSync: FIFinderSync {
             keyEquivalent: ""
         )
         item.target = self
-        item.image = Self.menuIcon()
+        if let type = UTType(filenameExtension: entry.ext), let image = NSWorkspace.shared.icon(for: type).copy() as? NSImage {
+            image.size = NSSize(width: 16, height: 16)
+            item.image = image
+        } else { item.image = Self.menuIcon() }
         item.tag = menuEntrySnapshot.count
         menuEntrySnapshot.append(entry)
         menu.addItem(item)
@@ -203,7 +218,7 @@ final class FinderSync: FIFinderSync {
         )
         let scoped = directory.startAccessingSecurityScopedResource()
         defer { if scoped { directory.stopAccessingSecurityScopedResource() } }
-        let data = entry.template.data(using: .utf8) ?? Data()
+        let data = try entry.creationData()
         try data.write(to: url, options: [.withoutOverwriting])
         return url
     }

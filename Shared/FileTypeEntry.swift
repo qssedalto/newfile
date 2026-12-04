@@ -6,6 +6,7 @@ struct FileTypeEntry: Codable, Identifiable, Equatable, Hashable {
     var baseName: String
     var displayName: String
     var template: String
+    var binaryTemplate: Data? = nil
     var enabled: Bool
     var isBuiltIn: Bool
 
@@ -27,6 +28,35 @@ struct FileTypeEntry: Codable, Identifiable, Equatable, Hashable {
         self.isBuiltIn = isBuiltIn
     }
 
+    static let documentExtensions: Set<String> = ["docx", "xlsx", "pptx", "pages", "numbers", "key"]
+    static let maxTemplateBytes = 2 * 1024 * 1024
+
+    var requiresBinaryTemplate: Bool { Self.documentExtensions.contains(ext.lowercased()) }
+    var hasBinaryTemplate: Bool { binaryTemplate.map(Self.isArchiveTemplate) ?? false }
+    var canCreate: Bool { !requiresBinaryTemplate || hasBinaryTemplate }
+    static func isArchiveTemplate(_ data: Data) -> Bool {
+        data.count <= maxTemplateBytes && data.starts(with: [0x50, 0x4b, 0x03, 0x04])
+    }
+    var group: Int {
+        switch ext.lowercased() {
+        case "txt", "md", "rtf", "tex": return 0
+        case "docx", "xlsx", "pptx": return 1
+        case "pages", "numbers", "key": return 2
+        case "r", "py", "swift", "sh", "html": return 3
+        default: return 4
+        }
+    }
+
+    func creationData() throws -> Data {
+        if requiresBinaryTemplate {
+            guard let data = binaryTemplate, Self.isArchiveTemplate(data) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            return data
+        }
+        return Data(template.utf8)
+    }
+
     /// Menu label shown in Finder. Falls back to a label derived from the
     /// extension when `displayName` is blank (custom types created before the
     /// label was editable, or deliberately left empty).
@@ -38,7 +68,7 @@ struct FileTypeEntry: Codable, Identifiable, Equatable, Hashable {
     /// Default menu label for a type with no explicit displayName.
     static func derivedDisplayName(ext: String) -> String {
         let e = ext.trimmingCharacters(in: .whitespacesAndNewlines)
-        return e.isEmpty ? "New file" : "New .\(e)"
+        return e.isEmpty ? "新建文件" : "新建 .\(e) 文件"
     }
 
     enum ValidationError: Error, Equatable {

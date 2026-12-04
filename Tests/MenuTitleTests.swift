@@ -14,15 +14,15 @@ final class MenuTitleTests: XCTestCase {
     }
 
     func testBlankDisplayName_derivesFromExtension() {
-        XCTAssertEqual(custom(ext: "png", displayName: "").menuTitle, "New .png")
+        XCTAssertEqual(custom(ext: "png", displayName: "").menuTitle, "新建 .png 文件")
     }
 
     func testWhitespaceDisplayName_derivesFromExtension() {
-        XCTAssertEqual(custom(ext: "toml", displayName: "   ").menuTitle, "New .toml")
+        XCTAssertEqual(custom(ext: "toml", displayName: "   ").menuTitle, "新建 .toml 文件")
     }
 
     func testBlankDisplayNameAndBlankExt_fallsBackToGenericLabel() {
-        XCTAssertEqual(custom(ext: "", displayName: "").menuTitle, "New file")
+        XCTAssertEqual(custom(ext: "", displayName: "").menuTitle, "新建文件")
     }
 
     func testBuiltInLabels_unchangedByFallback() {
@@ -40,6 +40,6 @@ final class MenuTitleTests: XCTestCase {
     }
 
     func testDerivedDisplayName_trimsExt() {
-        XCTAssertEqual(FileTypeEntry.derivedDisplayName(ext: " md "), "New .md")
+        XCTAssertEqual(FileTypeEntry.derivedDisplayName(ext: " md "), "新建 .md 文件")
     }
 }
